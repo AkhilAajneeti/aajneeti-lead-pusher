@@ -64,14 +64,29 @@ point at a different CRM endpoint.
 
 ## Run it locally
 
-Double-click **`start-tool.bat`**, or:
+Double-click **`start-tool.bat`**, or in a terminal:
 
 ```bash
-npx wrangler pages dev .      # http://localhost:8788
+npm start                     # http://localhost:8788
+npm start -- --port 9000      # somewhere else
 ```
+
+`npm run dev` is the same thing. Nothing needs installing first: the scripts call
+`npx wrangler`, which fetches it on the first run (about 20 seconds, once).
+
+Leave the terminal open while you use the tool — closing it stops the server.
 
 Opening `index.html` as a `file://` page will **not** work — there is no `/api/lead` then.
 The badge in the top right will say "proxy not reachable".
+
+### Every script
+
+| Command | What it does |
+|---|---|
+| `npm start` | serve the web UI on 8788 |
+| `npm test` | all tests: `lib.js` logic, then `fx.js` against a DOM stand-in |
+| `npm run push -- "leads.csv"` | dry run of the CLI (note the `--`) |
+| `npm run deploy` | publish to Cloudflare Pages (needs `npx wrangler login` first) |
 
 ---
 

@@ -4,11 +4,12 @@
   "private": true,
   "description": "Upload a lead CSV, repair and filter the phone numbers, post them to the CRM. Cloudflare Pages + one Pages Function.",
   "scripts": {
-    "dev": "wrangler pages dev .",
-    "deploy": "wrangler pages deploy .",
+    "start": "npx wrangler pages dev .",
+    "dev": "npx wrangler pages dev .",
+    "deploy": "npx wrangler pages deploy .",
     "test": "node test.js && node test-fx.js",
+    "test:fx": "node test-fx.js",
     "test:sample": "node test.js sample.csv",
-    "push": "node push.js",
-    "test:fx": "node test-fx.js"
+    "push": "node push.js"
   }
 }
