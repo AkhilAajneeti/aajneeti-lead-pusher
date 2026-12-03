@@ -217,12 +217,16 @@ eq('plus91 is still the default', L.fixPhone('9582449101').value, '+919582449101
 /* ---------- cSector vocabulary ---------- */
 console.log('cSector');
 {
-  eq('40 sectors', L.CSECTORS.length, 40);
+  eq('41 sectors', L.CSECTORS.length, 41);
   eq('no duplicates', new Set(L.CSECTORS).size, L.CSECTORS.length);
   /* Farmhouse was missing from the list first supplied and blocked a real
      upload. It is here now, and more importantly an unlisted sector is no
      longer fatal - see the note on CSECTORS in lib.js. */
   eq('Farmhouse is known', L.normaliseOption('farm house', L.CSECTORS), 'Farmhouse');
+  eq('FreeholdProperty is known',
+    L.normaliseOption('FreeholdProperty', L.CSECTORS), 'FreeholdProperty');
+  eq('freehold property matches too',
+    L.normaliseOption('freehold property', L.CSECTORS), 'FreeholdProperty');
   eq('exact match', L.normaliseOption('RealEstate', L.CSECTORS), 'RealEstate');
   eq('case ignored', L.normaliseOption('realestate', L.CSECTORS), 'RealEstate');
   eq('spaces ignored', L.normaliseOption('real estate', L.CSECTORS), 'RealEstate');

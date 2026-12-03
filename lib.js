@@ -36,7 +36,12 @@
     'DJMusic', 'FoodCatering', 'LuxuryEventPlanners', 'LuxuryTransportation',
     'PhotographersVideographers', 'WeddingFloralDecor', 'Tour_Travel',
     'CoWorking', 'LogoDesign', 'CRM', 'MoversPackers', 'Solar', 'RELG_Events',
-    'Farmhouse',
+
+    /* Added as they turned up in real uploads. Both of these were missing from
+       the list first supplied, which is why that list is not a gate. To add
+       another, put it here and in the copy in functions/api/aajneeti-lead.js -
+       test.js compares the two and will fail if you do only one. */
+    'Farmhouse', 'FreeholdProperty',
   ];
 
   /* ---------- the 9 fields the Aajneeti CRM accepts ----------

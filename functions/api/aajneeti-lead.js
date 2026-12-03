@@ -43,7 +43,7 @@ const CSECTORS = [
   'DJMusic', 'FoodCatering', 'LuxuryEventPlanners', 'LuxuryTransportation',
   'PhotographersVideographers', 'WeddingFloralDecor', 'Tour_Travel',
   'CoWorking', 'LogoDesign', 'CRM', 'MoversPackers', 'Solar', 'RELG_Events',
-  'Farmhouse',
+  'Farmhouse', 'FreeholdProperty',
 ];
 
 const CORS = {
