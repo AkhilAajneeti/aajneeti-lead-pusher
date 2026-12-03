@@ -223,10 +223,11 @@ Its payload, from the sample supplied:
   "cSector": "RealEstate", "cSubSector": "...", "source": "website" }
 ```
 
-**`phoneNumber` has no `+91`** — bare 10 digits. Read off the sample payload and then
-**confirmed by Akhil on 2026-12-03**. Still never exercised against the live endpoint, so
-if a real post is ever refused on the number, change `phone` for the profile in `lib.js`
-from `bare10` to `plus91` and nothing else moves.
+**`phoneNumber` keeps its `+91`**, despite the sample payload above showing a bare
+10-digit number. Built bare, then changed on Akhil's instruction on 2026-12-03. Neither
+shape has been tried against the live endpoint, so if a real post is ever refused on the
+number, this is the first thing to look at: `phone` on the profile in `lib.js`, and
+`PHONE_RE` in the proxy, which must agree or the page sends what the proxy refuses.
 
 `cSector`: `lib.js` knows 40 names and matching ignores case, spaces and underscores, so
 the canonical spelling is what gets sent. **The list does not gate anything.** An

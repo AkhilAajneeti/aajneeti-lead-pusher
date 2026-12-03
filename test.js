@@ -159,7 +159,17 @@ console.log('CRM profiles');
   eq('aajneeti endpoint', L.profile('aajneeti').endpoint,
     'https://api.crm.aajneetiadvertising.com/');
   eq('multiclient wants +91', L.profile('multiclient').phone, 'plus91');
-  eq('aajneeti wants bare 10', L.profile('aajneeti').phone, 'bare10');
+  /* Both CRMs keep the +91. The sample payload for the Aajneeti CRM showed a
+     bare 10-digit number and the tool was built that way; Akhil asked for the
+     +91 to stay, so this is the line that records the decision. bare10 is
+     still implemented and tested below, one word away if it is ever wanted. */
+  eq('aajneeti also wants +91', L.profile('aajneeti').phone, 'plus91');
+  eq('what an aajneeti lead actually sends',
+    L.fixPhone('p:+918447206098', L.profile('aajneeti').phone).value,
+    '+918447206098');
+  eq('a bare number gets the +91 added',
+    L.fixPhone('8447206098', L.profile('aajneeti').phone).value,
+    '+918447206098');
   eq('unknown name falls back', L.profile('nope').key, 'multiclient');
   eq('missing name falls back', L.profile(undefined).key, 'multiclient');
 
@@ -175,7 +185,9 @@ console.log('CRM profiles');
     L.profile('aajneeti').page !== L.profile('multiclient').page, true);
 }
 
-/* ---------- bare-10-digit phones, for the Aajneeti CRM ---------- */
+/* ---------- the bare-10-digit format ----------
+   No profile uses it now, but it is the other half of fixPhone and switching a
+   CRM to it is a one-word change, so it stays covered. */
 console.log('phone repair, bare10');
 [
   ['8777573742',        '8777573742', 'already bare, untouched'],

@@ -17,7 +17,7 @@ The URL always tells you which you are pointed at.
 | Page | `/` (`index.html`) | `/aajneeti` (`aajneeti.html`) |
 | Endpoint | `multiclientapi.aajneetiadvertising.com` | `api.crm.aajneetiadvertising.com` |
 | Proxy | `/api/lead` | `/api/aajneeti-lead` |
-| Phone sent as | `+919582449101` | `9582449101` — **no country code** |
+| Phone sent as | `+919582449101` | `+919582449101` |
 | Project field | `cProject` + `cProjectNomen` | `cProjectName` |
 | Client/vertical | `cClientNomen` | `cSector` (known list, not enforced) + `cSubSector` |
 | Also | `cSubSource` (default `Meta`) | `cQuestion`, `source` (default `website`) |
@@ -28,9 +28,10 @@ Everything that differs lives in `PROFILES` in `lib.js`. The pages, the CLI and 
 all read it, so adding a third CRM is a new entry there plus a proxy and a page — not a
 new copy of the logic.
 
-**The phone formats are not interchangeable.** Posting a `+91`-prefixed number to the
-Aajneeti CRM is refused, and vice versa. The same applies to an `--exclude` list: it is
-built in the format of whichever CRM you are posting to.
+Both CRMs take `+91` and 10 digits. `lib.js` also implements a bare 10-digit format,
+since the Aajneeti sample payload showed one, but no CRM uses it — switching is the
+`phone` value on the profile, and the proxy's `PHONE_RE` has to move with it or the page
+will send what the proxy refuses.
 
 ### `cSector` (Aajneeti only)
 

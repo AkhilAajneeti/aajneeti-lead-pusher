@@ -7,8 +7,7 @@
  * Confirmed against the live endpoint, not assumed.
  *
  * Two things differ from the MultiClient proxy:
- *   - phoneNumber goes out as 10 bare digits, no +91. That is what the
- *     sample payload for this CRM shows.
+ *   - phoneNumber keeps its +91, same as the other CRM.
  *   - cSector has to be one of a fixed list of values.
  *
  * Optional env vars (Pages > Settings > Environment variables):
@@ -25,8 +24,9 @@ const FIELDS = [
   'cProjectName', 'cQuestion', 'cSector', 'cSubSector', 'source',
 ];
 
-/* Bare 10 digits starting 6-9: an Indian mobile without the country code. */
-const PHONE_RE = /^[6-9]\d{9}$/;
+/* +91 and 10 digits starting 6-9. Must agree with the phone format on the
+   aajneeti profile in lib.js, or the page sends what this refuses. */
+const PHONE_RE = /^\+91[6-9]\d{9}$/;
 
 /* Required, and kept in step with AAJNEETI_FIELDS in lib.js by hand: this is
    a Worker and cannot import it. */
@@ -102,7 +102,7 @@ export async function onRequestPost({ request, env }) {
   if (!PHONE_RE.test(lead.phoneNumber)) {
     return json({
       ok: false, skipped: true,
-      error: 'phoneNumber must be 10 digits starting 6-9, with no country code.',
+      error: 'phoneNumber must be +91 followed by 10 digits starting 6-9.',
     }, 422);
   }
 

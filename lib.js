@@ -40,8 +40,8 @@
   ];
 
   /* ---------- the 9 fields the Aajneeti CRM accepts ----------
-     Different field names from the MultiClient CRM, and its sample payload
-     carries a bare 10-digit phone with no +91. */
+     Different field names from the MultiClient CRM. Phone goes out with the
+     +91 on it, same as the other CRM - see the profile below. */
   const AAJNEETI_FIELDS = [
     { key: 'firstName',    label: 'firstName',    req: true,  alias: ['name', 'firstname', 'first name', 'full name', 'lead name', 'customer name', 'client name'] },
     { key: 'phoneNumber',  label: 'phoneNumber',  req: true,  alias: ['phonenumber', 'phone', 'phone number', 'mobile', 'mobile number', 'contact', 'contact number', 'number'] },
@@ -270,7 +270,10 @@
       endpoint: 'https://api.crm.aajneetiadvertising.com/',
       api: '/api/aajneeti-lead',
       page: 'aajneeti.html',
-      phone: 'bare10',
+      /* Akhil's call on 2026-12-03: keep the +91. The sample payload for this
+         CRM showed a bare 10-digit number, so if a real post is ever refused
+         on the number, this is the line to look at. */
+      phone: 'plus91',
       fields: AAJNEETI_FIELDS,
     },
   };
