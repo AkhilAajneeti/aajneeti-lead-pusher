@@ -223,10 +223,10 @@ Its payload, from the sample supplied:
   "cSector": "RealEstate", "cSubSector": "...", "source": "website" }
 ```
 
-**`phoneNumber` has no `+91`** — bare 10 digits. That is the one thing most likely to be
-wrong, because it is read off a single sample rather than tested against the live API. If
-it turns out `+91` is wanted, change `phone` for the profile in `lib.js` from `bare10` to
-`plus91` and nothing else moves.
+**`phoneNumber` has no `+91`** — bare 10 digits. Read off the sample payload and then
+**confirmed by Akhil on 2026-12-03**. Still never exercised against the live endpoint, so
+if a real post is ever refused on the number, change `phone` for the profile in `lib.js`
+from `bare10` to `plus91` and nothing else moves.
 
 `cSector` must be one of 39 listed values; matching ignores case, spaces and underscores,
 and the canonical spelling is sent. Unknown values are rejected rather than guessed.
@@ -236,9 +236,10 @@ proxy path, page, phone format, field list. `app.js` reads it via `window.CRM`, 
 one-line script in each page; `push.js` via `--crm`. There is one copy of the pipeline,
 not one per CRM.
 
-Still unconfirmed, and worth asking before a real batch: whether `cProjectName`,
-`cQuestion` and `cSubSector` are mandatory (currently optional), and whether `source`
-should ever be anything but `website`.
+Required fields are `firstName`, `phoneNumber` and `cSector`, **confirmed by Akhil on
+2026-12-03**: `cProjectName`, `cQuestion` and `cSubSector` are deliberately optional, so a
+row missing them still posts with that field blank. `source` defaults to `website`; no
+other value has come up yet.
 
 ### A real bug this work uncovered, which affected the first CRM too
 
