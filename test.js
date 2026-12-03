@@ -355,5 +355,120 @@ console.log('already-in-CRM set');
     [...bare].some((v) => plus.has(v)), false);
 }
 
+/* =========================================================
+   the posted-lead history
+   ========================================================= */
+console.log('\nposted history');
+{
+  /* A localStorage stand-in, so this runs headlessly and so the failure modes
+     (unavailable, full, corrupt) can actually be provoked. */
+  function fakeStore(initial) {
+    const m = Object.assign({}, initial);
+    return {
+      full: false,
+      getItem(k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; },
+      setItem(k, v) { if (this.full) throw new Error('quota exceeded'); m[k] = v; },
+      removeItem(k) { delete m[k]; },
+      raw: m,
+    };
+  }
+
+  const store = fakeStore();
+  const h = L.createHistory(store, 'multiclient');
+
+  eq('starts empty', h.size(), 0);
+  eq('knows nothing yet', h.has('+919582449101'), false);
+  eq('available', h.ok(), true);
+  eq('no error', h.lastError(), null);
+
+  eq('add reports new', h.add('+919582449101'), true);
+  eq('now known', h.has('+919582449101'), true);
+  eq('add again reports not new', h.add('+919582449101'), false);
+  eq('still one', h.size(), 1);
+  eq('an empty phone is not recorded', h.add(''), false);
+  eq('size after empty', h.size(), 1);
+
+  /* Nothing is written until save(), so posting 2,400 leads does not
+     re-serialise a growing object 2,400 times. */
+  eq('not written before save', store.getItem('leadpusher.v1.sent.multiclient'), null);
+  eq('save succeeds', h.save(), true);
+  eq('written after save', JSON.parse(store.raw['leadpusher.v1.sent.multiclient'])['+919582449101'] > 0, true);
+
+  /* The whole point: a second page load sees the first one's leads. */
+  const h2 = L.createHistory(store, 'multiclient');
+  eq('survives a reload', h2.has('+919582449101'), true);
+  eq('reload size', h2.size(), 1);
+
+  /* Each CRM has its own memory - the same lead may legitimately go to both. */
+  const other = L.createHistory(store, 'aajneeti');
+  eq('other CRM does not see it', other.has('+919582449101'), false);
+  other.add('+919582449101');
+  other.save();
+  eq('other CRM key is separate', other.key === h.key, false);
+  eq('first CRM unchanged', L.createHistory(store, 'multiclient').size(), 1);
+
+  /* Unknown CRM falls back the same way profile() does. */
+  eq('no key falls back', L.createHistory(fakeStore(), null).key,
+    'leadpusher.v1.sent.multiclient');
+
+  /* Corrupt stored value: start empty rather than throw. Offering no guard
+     beats refusing to run. */
+  const bad = L.createHistory(fakeStore({ 'leadpusher.v1.sent.multiclient': '{not json' }), 'multiclient');
+  eq('corrupt value starts empty', bad.size(), 0);
+  eq('corrupt value is reported', /could not read/.test(bad.lastError() || ''), true);
+  eq('corrupt value still usable', bad.add('+919582449101'), true);
+
+  /* An array, or anything that is not an object map, is also refused rather
+     than used as one. */
+  const arr = L.createHistory(fakeStore({ 'leadpusher.v1.sent.multiclient': '["+919582449101"]' }), 'multiclient');
+  eq('array value ignored', arr.has('+919582449101'), false);
+
+  /* No storage at all (Safari private browsing): degrade, do not crash. */
+  const none = L.createHistory(null, 'multiclient');
+  eq('no store still adds in memory', none.add('+919582449101'), true);
+  eq('no store knows it this session', none.has('+919582449101'), true);
+  eq('no store reports unavailable', none.ok(), false);
+  eq('no store save is honest', none.save(), false);
+
+  /* A full quota must be loud. A history that silently stopped recording is
+     worse than none, because the next upload would trust it. */
+  const fs2 = fakeStore();
+  const full = L.createHistory(fs2, 'multiclient');
+  full.add('+919582449101');
+  fs2.full = true;
+  eq('save failure is reported', full.save(), false);
+  eq('save failure sets an error', /could not save/.test(full.lastError() || ''), true);
+  eq('save failure marks unavailable', full.ok(), false);
+
+  /* clear() forgets, and does not come back on the next load. */
+  const h3 = L.createHistory(store, 'multiclient');
+  h3.clear();
+  eq('clear empties', h3.size(), 0);
+  eq('clear persists', L.createHistory(store, 'multiclient').size(), 0);
+
+  /* Export must be readable by the CLI's --exclude, which uses
+     phoneSetFromCSV. Round-trip it rather than trusting the shape. */
+  const exp = L.createHistory(fakeStore(), 'multiclient');
+  exp.add('+919582449101');
+  exp.add('+918368628976');
+  const set = L.phoneSetFromCSV(exp.toCSV());
+  eq('export round-trips, count', set.size, 2);
+  eq('export round-trips, value', set.has('+919582449101'), true);
+  eq('export has a header', exp.toCSV().split('\n')[0], 'phoneNumber,postedAt');
+
+  /* Seeding from a CRM export is how leads posted before this existed get
+     protected. Repairs and de-duplicates on the way in. */
+  const seed = L.createHistory(fakeStore(), 'multiclient');
+  const added = seed.addFromCSV(
+    'name,phoneNumber\nA,p:9582449101\nB,919911821485\nC,+919582449101\nD,+971559433878\n');
+  eq('seed adds repaired numbers', added, 2);
+  eq('seed de-duplicates', seed.size(), 2);
+  eq('seed repaired the p: form', seed.has('+919582449101'), true);
+  eq('seed skipped the foreign number', seed.has('+971559433878'), false);
+  eq('seeding twice adds nothing', seed.addFromCSV('name,phoneNumber\nA,9582449101\n'), 0);
+  eq('seed respects the bare10 format',
+    L.createHistory(fakeStore(), 'x').addFromCSV('phoneNumber\n+919582449101\n', 'bare10') === 1, true);
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

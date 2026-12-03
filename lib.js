@@ -251,6 +251,106 @@
   }
 
   /* =========================================================
+     A memory of every lead already posted, per CRM.
+
+     The CRM does not de-duplicate, has no read endpoint and no delete, so a
+     sheet uploaded twice becomes two sets of leads with no way to undo it.
+     The run log only ever guarded one run against one file, and it lives next
+     to the CSV, so it disappears when the CSV does.
+
+     This keeps the phone numbers that have actually been posted - confirmed
+     success only, never an attempt - so the next upload can skip them no
+     matter which file they arrive in.
+
+     `store` is anything with getItem/setItem/removeItem, so this is pure and
+     testable; the browser passes localStorage.
+
+     Writes are held in memory and flushed on demand: posting 2,400 leads would
+     otherwise re-serialise a growing object 2,400 times.
+     ========================================================= */
+  const HISTORY_PREFIX = 'leadpusher.v1.sent.';
+
+  function createHistory(store, crmKey) {
+    const key = HISTORY_PREFIX + (crmKey || 'multiclient');
+    let map = {};
+    let dirty = false;
+    let error = null;
+    let available = true;
+
+    try {
+      const raw = store && store.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) map = parsed;
+      }
+    } catch (e) {
+      /* Corrupt or unreadable: start empty rather than throw. Better to offer
+         no protection than to refuse to run. */
+      map = {};
+      error = 'could not read the history (' + e.message + ')';
+    }
+    if (!store) { available = false; error = 'this browser has no local storage'; }
+
+    function has(phone) {
+      return Object.prototype.hasOwnProperty.call(map, phone);
+    }
+    function add(phone, when) {
+      if (!phone || has(phone)) return false;
+      map[phone] = when || Math.floor(Date.now() / 1000);
+      dirty = true;
+      return true;
+    }
+    function save() {
+      if (!dirty || !available) return !dirty;
+      try {
+        store.setItem(key, JSON.stringify(map));
+        dirty = false;
+        error = null;
+        return true;
+      } catch (e) {
+        /* Out of quota is the realistic one. Say so loudly: a history that
+           silently stopped recording is worse than none, because the next
+           upload would trust it. */
+        available = false;
+        error = 'could not save the history (' + e.message + ')';
+        return false;
+      }
+    }
+    function clear() {
+      map = {};
+      dirty = false;
+      try { if (store) store.removeItem(key); } catch (e) { /* nothing useful to do */ }
+    }
+
+    return {
+      key: key,
+      has: has,
+      add: add,
+      save: save,
+      clear: clear,
+      size: function () { return Object.keys(map).length; },
+      phones: function () { return Object.keys(map); },
+      lastError: function () { return error; },
+      ok: function () { return available; },
+      /* Exported in the same shape phoneSetFromCSV reads, so a history from
+         the browser can be handed to the CLI with --exclude. */
+      toCSV: function () {
+        const rows = ['phoneNumber,postedAt'];
+        Object.keys(map).forEach(function (p) {
+          rows.push(p + ',' + new Date(map[p] * 1000).toISOString().slice(0, 10));
+        });
+        return rows.join('\n') + '\n';
+      },
+      /* Merge a CSV of numbers in, for seeding from a CRM export. */
+      addFromCSV: function (text, format) {
+        let n = 0;
+        phoneSetFromCSV(text, format).forEach(function (p) { if (add(p)) n++; });
+        return n;
+      },
+    };
+  }
+
+  /* =========================================================
      The CRMs this tool can post to.
 
      Each one is a separate endpoint with its own field names and its own idea
@@ -296,6 +396,7 @@
     normaliseOption: normaliseOption,
     missingRequired: missingRequired,
     phoneSetFromCSV: phoneSetFromCSV,
+    createHistory: createHistory,
     FOREIGN_CC: FOREIGN_CC,
     EMAIL_ISH: EMAIL_ISH,
     parseCSV: parseCSV,

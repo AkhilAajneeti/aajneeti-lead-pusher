@@ -100,6 +100,10 @@
         <span class="opt-b"><b>Skip duplicate phone numbers</b><small>Keeps the first of each. The CRM does not de-duplicate.</small></span>
       </label>
       <label class="opt">
+        <input type="checkbox" id="opt-history" checked>
+        <span class="opt-b"><b>Skip leads already posted</b><small>Remembers every lead this browser has posted, so the same sheet twice sends nothing twice.</small></span>
+      </label>
+      <label class="opt">
         <input type="checkbox" id="opt-swap" checked>
         <span class="opt-b"><b>Fix swapped phone and email</b><small>Repairs rows where the two columns were filled the wrong way round.</small></span>
       </label>
@@ -114,6 +118,22 @@
         <span class="opt-b"><b>Access key</b><small>Only needed if you set <code>ACCESS_KEY</code> on the proxy.</small></span>
         <input type="password" id="opt-key" placeholder="leave blank if unset" autocomplete="off">
       </label>
+    </div>
+
+    <div class="hist">
+      <div class="hist-h">
+        <b>Posted history</b>
+        <span class="hist-n" id="hist-count">0</span>
+      </div>
+      <p class="hist-state" id="hist-state"></p>
+      <div class="hist-row">
+        <button class="btn btn-ghost" id="btn-hist-dl">Download a copy</button>
+        <label class="btn btn-ghost">
+          Add from a CRM export
+          <input type="file" id="hist-import" accept=".csv,text/csv" hidden>
+        </label>
+        <button class="btn btn-ghost btn-danger" id="btn-hist-clear">Forget everything</button>
+      </div>
     </div>
 
     <div class="row">
@@ -137,6 +157,7 @@
       <button class="tab is-on" data-f="ready">Ready</button>
       <button class="tab" data-f="fixed">Repaired</button>
       <button class="tab" data-f="dupe">Duplicates</button>
+      <button class="tab" data-f="sent">Already sent</button>
       <button class="tab" data-f="bad">Rejected</button>
     </div>
 

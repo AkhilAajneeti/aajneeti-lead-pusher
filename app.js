@@ -15,6 +15,23 @@ const { EMAIL_ISH, parseCSV, findHeaderRow, fixPhone,
         missingRequired, normaliseOption } = LeadLib;
 const FIELDS = PROFILE.fields;
 
+/* The memory of everything already posted from this browser, kept per CRM: the
+   same lead may legitimately go to both. Reading localStorage can itself throw
+   (Safari private browsing), so it is probed rather than assumed; the history
+   then reports itself unavailable and the tool still runs, just without the
+   guard. */
+function localStore() {
+  try {
+    const t = '__probe__';
+    window.localStorage.setItem(t, '1');
+    window.localStorage.removeItem(t);
+    return window.localStorage;
+  } catch (e) {
+    return null;
+  }
+}
+const HISTORY = LeadLib.createHistory(localStore(), PROFILE.key);
+
 /* ---------- state ---------- */
 const S = {
   rows: [], headers: [], map: {}, fixed: {}, prepared: [],
@@ -154,6 +171,7 @@ function prepare() {
 
   const swapOn = $('#opt-swap').checked;
   const dupeOn = $('#opt-dupes').checked;
+  const histOn = $('#opt-history').checked;
   const seen = new Map();
   S.prepared = [];
 
@@ -203,6 +221,12 @@ function prepare() {
     } else if (missingRequired(lead, FIELDS).length) {
       state = 'bad';
       notes.push('missing required: ' + missingRequired(lead, FIELDS).join(', '));
+    } else if (histOn && HISTORY.has(fix.value)) {
+      /* Posted from this browser before, in some earlier upload. Checked
+         before the in-file duplicate test so the reason given is the real
+         one. */
+      state = 'sent';
+      notes.push('already posted to ' + PROFILE.label + ' earlier');
     } else if (dupeOn && seen.has(fix.value)) {
       state = 'dupe';
       notes.push('same number as row ' + seen.get(fix.value));
@@ -235,6 +259,7 @@ function renderReview() {
     + stat('ok', go, 'will be sent')
     + stat('warn', n('fixed'), 'repaired')
     + stat('warn', n('dupe'), 'duplicates')
+    + stat('acc', n('sent'), 'already sent')
     + stat('bad', n('bad'), 'rejected');
 
   $('#post-count').textContent = go.toLocaleString();
@@ -346,7 +371,16 @@ async function run(queue) {
         line: p.line, status: r.status, phone: p.lead.phoneNumber,
         name: p.lead.firstName, detail: r.detail,
       });
-      if (r.status === 'ok') ok++; else fail++;
+      if (r.status === 'ok') {
+        ok++;
+        /* Only a confirmed success is remembered. A failure, a timeout or a
+           stop must stay sendable - the alternative is quietly losing a lead,
+           which is worse than a duplicate. */
+        HISTORY.add(p.lead.phoneNumber);
+        /* Held in memory and written in batches: one write per lead would
+           re-serialise a growing object on every row. */
+        if (ok % 20 === 0) saveHistory();
+      } else fail++;
       done++;
       logRow(p, r);
       if (done % 5 === 0 || done === total) tick();
@@ -354,6 +388,7 @@ async function run(queue) {
   }
 
   await Promise.all(Array.from({ length: Math.min(conc, total) }, worker));
+  saveHistory();
   tick();
 
   S.running = false;
@@ -390,6 +425,84 @@ function download(name, rows) {
 }
 
 const base = () => (S.fileName || 'leads').replace(/\.csv$/i, '');
+
+/* =========================================================
+   The already-posted history
+   ========================================================= */
+function saveHistory() {
+  const ok = HISTORY.save();
+  renderHistory();
+  return ok;
+}
+
+function renderHistory() {
+  const el = $('#hist-state');
+  if (!el) return;
+  const n = HISTORY.size();
+  const err = HISTORY.lastError();
+
+  if (err) {
+    el.className = 'hist-state t-bad';
+    el.textContent = 'Not protected: ' + err + '. Uploading the same sheet twice'
+      + ' would post it twice.';
+  } else {
+    el.className = 'hist-state';
+    el.textContent = n
+      ? n.toLocaleString() + ' lead' + (n === 1 ? '' : 's') + ' posted to '
+        + PROFILE.label + ' from this browser. They will be skipped next time.'
+      : 'Nothing posted from this browser yet.';
+  }
+  $('#hist-count').textContent = n.toLocaleString();
+  $('#btn-hist-dl').disabled = n === 0;
+  $('#btn-hist-clear').disabled = n === 0;
+}
+
+/* The history lives in this browser only. Export it so the same guard can be
+   handed to the CLI (push.js --exclude) or kept as a backup, and so clearing
+   it is not a one-way door. */
+function wireHistory() {
+  if (!$('#hist-state')) return;
+
+  $('#btn-hist-dl').addEventListener('click', () => {
+    const a = document.createElement('a');
+    const url = URL.createObjectURL(
+      new Blob([HISTORY.toCSV()], { type: 'text/csv;charset=utf-8' }));
+    a.href = url;
+    a.download = PROFILE.key + '-posted-history.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  });
+
+  /* Seeding from a CRM export is the way to protect leads posted before this
+     existed - the 2,400 already in the CRM, for instance. */
+  $('#hist-import').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      const added = HISTORY.addFromCSV(fr.result, PROFILE.phone);
+      if (!saveHistory()) { alert('Could not save: ' + HISTORY.lastError()); return; }
+      alert('Added ' + added.toLocaleString() + ' number'
+        + (added === 1 ? '' : 's') + ' to the history.'
+        + (added ? '' : '\n\nNo new numbers found. Does the file have a phone column?'));
+      if (S.prepared.length) prepare();
+    };
+    fr.readAsText(file);
+    e.target.value = '';
+  });
+
+  $('#btn-hist-clear').addEventListener('click', () => {
+    if (!confirm('Forget all ' + HISTORY.size().toLocaleString() + ' posted numbers'
+      + ' for ' + PROFILE.label + '?\n\nThe leads stay in the CRM - this only'
+      + ' removes the guard, so uploading an old sheet would post it again.'
+      + '\n\nDownload a copy first if you might want it back.')) return;
+    HISTORY.clear();
+    renderHistory();
+    if (S.prepared.length) prepare();
+  });
+
+  renderHistory();
+}
 
 /* =========================================================
    wiring
@@ -457,7 +570,12 @@ $('#btn-dl-failed').addEventListener('click', () => {
       failed.map((r) => [r.line, r.name, r.phone, r.detail])));
 });
 
+wireHistory();
+
 window.addEventListener('beforeunload', (e) => {
+  /* Flush before the tab goes, so a run interrupted between batches still
+     remembers what it posted. */
+  HISTORY.save();
   if (S.running) { e.preventDefault(); e.returnValue = ''; }
 });
 

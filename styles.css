@@ -803,3 +803,34 @@ main::before {
   .swap { margin-left: 0; width: 100%; order: 3; }
   .swap-b { flex: 1; text-align: center; }
 }
+
+/* ===== posted history =====
+   The one piece of state that outlives the file you dragged in, so it is given
+   its own panel rather than hidden among the per-run options. */
+.hist {
+  margin-top: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--outline-v);
+  border-radius: var(--r-m);
+  background: var(--surf-1);
+}
+.hist-h { display: flex; align-items: center; gap: 10px; }
+.hist-h b { font-size: 14px; font-weight: 500; }
+.hist-n {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px; font-weight: 500;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--p-95); color: var(--p-40);
+}
+.hist-state {
+  margin: 8px 0 14px;
+  font-size: 12.5px; line-height: 1.5; color: var(--on-var);
+}
+.hist-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.hist-row .btn { font-size: 12.5px; padding: 8px 14px; }
+/* A file input dressed as a button: the label carries the look, the input is
+   hidden but still does the work. */
+.hist-row label.btn { cursor: pointer; display: inline-flex; align-items: center; }
+.btn-danger { color: var(--bd); }
+.btn-danger:hover:not(:disabled) { background: var(--bd-bg); border-color: var(--bd); }
