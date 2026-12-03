@@ -93,8 +93,16 @@ code, .mono {
   background: var(--surf-2);
 }
 .brand-text { display: flex; flex-direction: column; min-width: 0; }
-.brand-text strong { font-size: 16px; font-weight: 600; letter-spacing: -.1px; }
-.sub { color: var(--on-var); font-size: 12.5px; }
+.brand-text strong {
+  font-size: 16px; font-weight: 600; letter-spacing: -.1px;
+  white-space: nowrap;
+}
+/* Truncate rather than wrap: a second line here pushes the whole bar taller
+   and, on a phone, broke the title into one word per line. */
+.sub {
+  color: var(--on-var); font-size: 12.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 
 /* health pill */
 .pill {
@@ -472,6 +480,11 @@ tbody tr:hover { background: var(--surf-1); }
 /* ===== small screens ===== */
 @media (max-width: 680px) {
   .bar-in, main { padding-inline: 16px; }
+  /* Brand on the first row, the CRM toggle on the second, the proxy pill on
+     the third. None of the three fits beside another at phone widths. */
+  .bar-in { flex-wrap: wrap; gap: 10px 12px; }
+  .brand { flex: 1 1 100%; }
+  .pill { order: 4; margin-left: 0; }
   .hero { padding: 32px 2px 24px; }
   .card { padding: 20px; border-radius: var(--r-l); }
   .opt-inline { flex-direction: column; align-items: flex-start; gap: 10px; }
