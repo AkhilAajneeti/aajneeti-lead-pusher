@@ -758,3 +758,48 @@ main::before {
   }
   .drop::after { opacity: 0; }
 }
+
+/* =======================================================================
+   Switching between the two CRMs. These are plain links, one page each, so
+   which target you are pointed at is always visible in the bar and in the URL.
+   ======================================================================= */
+.swap {
+  display: inline-flex; gap: 3px;
+  padding: 3px;
+  margin-left: 6px;
+  background: var(--surf-2);
+  border-radius: var(--r-full);
+  flex: none;
+}
+.swap-b {
+  padding: 6px 15px;
+  border-radius: var(--r-full);
+  font-size: 12.5px; font-weight: 500;
+  color: var(--on-var); text-decoration: none;
+  white-space: nowrap;
+  transition: background .18s var(--ease), color .18s var(--ease), box-shadow .18s var(--ease);
+}
+.swap-b:hover { background: var(--surf-3); color: var(--on); }
+.swap-b.is-on {
+  background: var(--surf); color: var(--p-40);
+  box-shadow: var(--sh-1);
+  cursor: default;
+}
+.swap-b:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-40) 30%, transparent);
+}
+
+/* The value control in the mapping grid, whether a text box or a dropdown of
+   accepted values. Both are styled by the generic select/input rules; this only
+   keeps them on the same line height when they sit side by side. */
+.fld-val { margin-top: 2px; }
+
+/* A link in the footer should read as one. */
+.foot a { color: var(--p-40); text-decoration: underline; text-underline-offset: 2px; }
+.foot a:hover { opacity: .8; }
+
+@media (max-width: 680px) {
+  .swap { margin-left: 0; width: 100%; order: 3; }
+  .swap-b { flex: 1; text-align: center; }
+}

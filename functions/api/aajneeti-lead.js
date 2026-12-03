@@ -1,0 +1,144 @@
+/**
+ * Cloudflare Pages Function  ->  POST /api/aajneeti-lead
+ *
+ * The Aajneeti CRM, the second target. Same reason for existing as
+ * functions/api/lead.js: this endpoint sends no CORS headers and answers
+ * OPTIONS preflight with 400, so a browser can never POST to it directly.
+ * Confirmed against the live endpoint, not assumed.
+ *
+ * Two things differ from the MultiClient proxy:
+ *   - phoneNumber goes out as 10 bare digits, no +91. That is what the
+ *     sample payload for this CRM shows.
+ *   - cSector has to be one of a fixed list of values.
+ *
+ * Optional env vars (Pages > Settings > Environment variables):
+ *   ACCESS_KEY            - if set, callers must send it in x-access-key.
+ *                           Shared with the other proxy on purpose: one key
+ *                           for the whole deployment.
+ *   AAJNEETI_UPSTREAM_URL - override the CRM endpoint.
+ */
+
+const UPSTREAM_DEFAULT = 'https://api.crm.aajneetiadvertising.com/';
+
+const FIELDS = [
+  'firstName', 'phoneNumber', 'emailAddress', 'addressCity',
+  'cProjectName', 'cQuestion', 'cSector', 'cSubSector', 'source',
+];
+
+/* Bare 10 digits starting 6-9: an Indian mobile without the country code. */
+const PHONE_RE = /^[6-9]\d{9}$/;
+
+/* Required, and kept in step with AAJNEETI_FIELDS in lib.js by hand: this is
+   a Worker and cannot import it. */
+const REQUIRED = ['firstName', 'cSector'];
+
+/* Must match CSECTORS in lib.js. */
+const CSECTORS = [
+  'HigherEducation', 'Automobiles', 'Political', 'Interior', 'RealEstate',
+  'Leasing', 'WebDev', 'DubaiRELG', 'WikipediaBrands', 'WikipediaPoliticians',
+  'PlotsRELG', 'B2B', 'GoogleAds', 'FacebookAds', 'LinkedinAds', 'SEO', 'ORM',
+  'ContentMarketing', 'AppDev', 'RealEstateCityPages', 'Banquet Hall',
+  'Study abroad', 'Contact form', 'CaseStudy', 'PreWedding', 'BridalMakeup',
+  'DJMusic', 'FoodCatering', 'LuxuryEventPlanners', 'LuxuryTransportation',
+  'PhotographersVideographers', 'WeddingFloralDecor', 'Tour_Travel',
+  'CoWorking', 'LogoDesign', 'CRM', 'MoversPackers', 'Solar', 'RELG_Events',
+];
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, x-access-key',
+  'Access-Control-Max-Age': '86400',
+};
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...CORS },
+  });
+}
+
+function flat(x) {
+  return String(x == null ? '' : x).toLowerCase().replace(/[\s_-]+/g, '');
+}
+
+export function onRequestOptions() {
+  return new Response(null, { status: 204, headers: CORS });
+}
+
+export function onRequestGet({ env }) {
+  return json({
+    ok: true,
+    service: 'aajneeti-crm proxy',
+    upstream: env.AAJNEETI_UPSTREAM_URL || UPSTREAM_DEFAULT,
+    keyRequired: Boolean(env.ACCESS_KEY),
+    sectors: CSECTORS.length,
+  });
+}
+
+export async function onRequestPost({ request, env }) {
+  if (env.ACCESS_KEY && request.headers.get('x-access-key') !== env.ACCESS_KEY) {
+    return json({ ok: false, error: 'Missing or wrong access key.' }, 401);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ ok: false, error: 'Body is not valid JSON.' }, 400);
+  }
+
+  /* Only ever forward the nine fields this CRM expects. */
+  const lead = {};
+  for (const f of FIELDS) {
+    lead[f] = typeof body[f] === 'string' ? body[f].trim() : '';
+  }
+  if (!lead.source) lead.source = 'website';
+
+  /* Server-side guards, so a bad row cannot reach the CRM even if the page
+     that sent it was out of date. */
+  if (!PHONE_RE.test(lead.phoneNumber)) {
+    return json({
+      ok: false, skipped: true,
+      error: 'phoneNumber must be 10 digits starting 6-9, with no country code.',
+    }, 422);
+  }
+
+  const missing = REQUIRED.filter((k) => !lead[k]);
+  if (missing.length) {
+    return json({
+      ok: false, skipped: true,
+      error: 'missing required: ' + missing.join(', '),
+      missing,
+    }, 422);
+  }
+
+  /* Accept a loosely spelled sector but send the canonical value. */
+  const sector = CSECTORS.find((s) => flat(s) === flat(lead.cSector));
+  if (!sector) {
+    return json({
+      ok: false, skipped: true,
+      error: 'cSector "' + lead.cSector + '" is not one of the accepted values.',
+      sectors: CSECTORS,
+    }, 422);
+  }
+  lead.cSector = sector;
+
+  const upstream = env.AAJNEETI_UPSTREAM_URL || UPSTREAM_DEFAULT;
+  let res, text;
+  try {
+    res = await fetch(upstream, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(lead),
+    });
+    text = await res.text();
+  } catch (e) {
+    return json({ ok: false, error: 'CRM unreachable: ' + e.message }, 502);
+  }
+
+  return json(
+    { ok: res.ok, status: res.status, response: text.slice(0, 300).trim() },
+    res.ok ? 200 : 502,
+  );
+}

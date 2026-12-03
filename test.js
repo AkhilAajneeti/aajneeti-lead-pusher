@@ -149,6 +149,135 @@ console.log('required fields');
     'firstName,phoneNumber,cProject,cProjectNomen,cClientNomen');
 }
 
+/* ---------- two CRMs ---------- */
+console.log('CRM profiles');
+{
+  eq('both profiles exist',
+    Object.keys(L.PROFILES).sort().join(','), 'aajneeti,multiclient');
+  eq('multiclient endpoint', L.profile('multiclient').endpoint,
+    'https://multiclientapi.aajneetiadvertising.com/');
+  eq('aajneeti endpoint', L.profile('aajneeti').endpoint,
+    'https://api.crm.aajneetiadvertising.com/');
+  eq('multiclient wants +91', L.profile('multiclient').phone, 'plus91');
+  eq('aajneeti wants bare 10', L.profile('aajneeti').phone, 'bare10');
+  eq('unknown name falls back', L.profile('nope').key, 'multiclient');
+  eq('missing name falls back', L.profile(undefined).key, 'multiclient');
+
+  /* The two CRMs take different field names. Getting these crossed would post
+     a lead the receiving CRM cannot read. */
+  eq('aajneeti fields', L.profile('aajneeti').fields.map((f) => f.key).join(','),
+    'firstName,phoneNumber,emailAddress,addressCity,cProjectName,cQuestion,cSector,cSubSector,source');
+  eq('multiclient fields', L.profile('multiclient').fields.map((f) => f.key).join(','),
+    'firstName,phoneNumber,emailAddress,addressCity,cProject,cProjectNomen,cClientNomen,cSubSource');
+  eq('source defaults to website',
+    L.profile('aajneeti').fields.find((f) => f.key === 'source').fixed, 'website');
+  eq('each page is distinct',
+    L.profile('aajneeti').page !== L.profile('multiclient').page, true);
+}
+
+/* ---------- bare-10-digit phones, for the Aajneeti CRM ---------- */
+console.log('phone repair, bare10');
+[
+  ['8777573742',        '8777573742', 'already bare, untouched'],
+  ['p:8777573742',      '8777573742', 'p: prefix stripped'],
+  ['+918777573742',     '8777573742', '+91 removed'],
+  ['919582449101',      '9582449101', '91 prefix removed'],
+  ['09818158177',       '9818158177', 'leading zero dropped'],
+  ['p:+17248753621',    '7248753621', 'wrong +1 code'],
+  ['  9582449101  ',    '9582449101', 'whitespace'],
+  ['+91 95824 49101',   '9582449101', 'spaced out'],
+].forEach(([raw, want, label]) => {
+  const r = L.fixPhone(raw, 'bare10');
+  eq(label, r.ok ? r.value : 'REJECTED:' + r.why, want);
+});
+/* Rejections must behave the same in either format. */
+[
+  ['+971559433878', 'UAE'],
+  ['1234567890',    'starts with 1'],
+  ['965887139',     'only 9 digits'],
+  ['',              'empty'],
+].forEach(([raw, label]) => {
+  eq('bare10 rejects ' + label, L.fixPhone(raw, 'bare10').ok, false);
+});
+eq('bare10 never emits +91', L.fixPhone('9582449101', 'bare10').value.indexOf('+'), -1);
+eq('plus91 is still the default', L.fixPhone('9582449101').value, '+919582449101');
+
+/* ---------- cSector vocabulary ---------- */
+console.log('cSector');
+{
+  eq('39 sectors', L.CSECTORS.length, 39);
+  eq('no duplicates', new Set(L.CSECTORS).size, L.CSECTORS.length);
+  eq('exact match', L.normaliseOption('RealEstate', L.CSECTORS), 'RealEstate');
+  eq('case ignored', L.normaliseOption('realestate', L.CSECTORS), 'RealEstate');
+  eq('spaces ignored', L.normaliseOption('real estate', L.CSECTORS), 'RealEstate');
+  eq('underscores ignored', L.normaliseOption('REAL_ESTATE', L.CSECTORS), 'RealEstate');
+  eq('canonical spelling returned for spaced name',
+    L.normaliseOption('banquethall', L.CSECTORS), 'Banquet Hall');
+  eq('underscore name matches spaced input',
+    L.normaliseOption('tour travel', L.CSECTORS), 'Tour_Travel');
+  eq('unknown is null', L.normaliseOption('NotASector', L.CSECTORS), null);
+  eq('empty is null', L.normaliseOption('', L.CSECTORS), null);
+  eq('null is null', L.normaliseOption(null, L.CSECTORS), null);
+  /* Every listed sector must survive a round trip through the matcher. */
+  eq('all sectors self-match',
+    L.CSECTORS.every((s) => L.normaliseOption(s, L.CSECTORS) === s), true);
+
+  eq('cSector is the field with the vocabulary',
+    L.profile('aajneeti').fields.filter((f) => f.options).map((f) => f.key).join(','),
+    'cSector');
+}
+
+/* ---------- required fields differ per CRM ---------- */
+console.log('required fields, per CRM');
+{
+  const A = L.profile('aajneeti').fields;
+  const full = {
+    firstName: 'Gaurav Srivastava', phoneNumber: '8777573742',
+    emailAddress: 'g@x.com', addressCity: 'Kolkata',
+    cProjectName: 'DLF sector 102', cQuestion: '2bhk',
+    cSector: 'RealEstate', cSubSector: 'Luxury', source: 'website',
+  };
+  eq('complete aajneeti lead passes', L.missingRequired(full, A).length, 0);
+  eq('aajneeti requires name and sector',
+    A.filter((f) => f.req).map((f) => f.key).join(','),
+    'firstName,phoneNumber,cSector');
+  eq('no sector is caught',
+    L.missingRequired(Object.assign({}, full, { cSector: '' }), A).join(), 'cSector');
+  eq('aajneeti does not demand cProjectName',
+    L.missingRequired(Object.assign({}, full, { cProjectName: '' }), A).length, 0);
+  eq('aajneeti does not demand cSubSector',
+    L.missingRequired(Object.assign({}, full, { cSubSector: '' }), A).length, 0);
+  /* The other CRM's required list must not leak across. */
+  eq('multiclient rules do not apply to aajneeti',
+    L.missingRequired(full, A).length, 0);
+  eq('aajneeti lead fails multiclient rules',
+    L.missingRequired(full).length > 0, true);
+}
+
+/* ---------- the sector list is duplicated in the Worker ----------
+   functions/api/aajneeti-lead.js cannot import lib.js, so it restates
+   CSECTORS. If the two drift, the page accepts a sector the proxy then
+   refuses. This compares them rather than trusting a comment. */
+console.log('Worker copy of the sector list');
+{
+  const fs = require('fs');
+  const src = fs.readFileSync(__dirname + '/functions/api/aajneeti-lead.js', 'utf8');
+  const block = (src.match(/const CSECTORS = \[([\s\S]*?)\];/) || [])[1];
+  eq('found the list in the Worker', typeof block, 'string');
+  const worker = (block || '').split(',')
+    .map((s) => s.trim().replace(/^'|'$/g, ''))
+    .filter(Boolean);
+  eq('Worker list matches lib.js', worker.join('|'), L.CSECTORS.join('|'));
+
+  const req = (src.match(/const REQUIRED = \[([^\]]*)\]/) || [, ''])[1]
+    .split(',').map((s) => s.trim().replace(/^'|'$/g, '')).filter(Boolean);
+  /* The Worker checks phoneNumber with its own regex, so it is not in
+     REQUIRED; everything else required in lib.js must be. */
+  const libReq = L.profile('aajneeti').fields
+    .filter((f) => f.req && f.key !== 'phoneNumber').map((f) => f.key);
+  eq('Worker required list matches lib.js', req.join(','), libReq.join(','));
+}
+
 /* ---------- phoneSetFromCSV: the "already in the CRM" guard ---------- */
 console.log('already-in-CRM set');
 {
@@ -181,6 +310,18 @@ console.log('already-in-CRM set');
 
   eq('empty input is safe', L.phoneSetFromCSV('').size, 0);
   eq('header only is safe', L.phoneSetFromCSV('name,phoneNumber\n').size, 0);
+
+  /* The exclusion set has to be built in the same shape the leads will be, or
+     it silently matches nothing and every lead gets posted again. */
+  const mixed = 'name,phoneNumber\nA,+919582449101\nB,p:9560538181\nC,919911821485\n';
+  const bare = L.phoneSetFromCSV(mixed, 'bare10');
+  eq('bare10 set has bare keys', bare.has('9582449101'), true);
+  eq('bare10 set has no +91 keys', bare.has('+919582449101'), false);
+  eq('bare10 normalises all three', bare.size, 3);
+  const plus = L.phoneSetFromCSV(mixed);
+  eq('plus91 set has +91 keys', plus.has('+919582449101'), true);
+  eq('the two formats do not overlap',
+    [...bare].some((v) => plus.has(v)), false);
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

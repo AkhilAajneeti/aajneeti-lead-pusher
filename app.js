@@ -1,12 +1,19 @@
 /* Lead Pusher - CSV -> phone filter -> CRM (via the /api/lead proxy) */
 'use strict';
 
-const API = '/api/lead';
+/* Which CRM this page posts to. Each page sets window.CRM before loading this
+   file; an unknown or missing value falls back to the MultiClient CRM, which is
+   what index.html has always been. Everything that differs between the two -
+   endpoint, field names, phone shape - comes from the profile, so there is one
+   copy of this logic rather than one per CRM. */
+const PROFILE = LeadLib.profile(window.CRM);
+const API = PROFILE.api;
 
 /* Pure logic (CSV parsing, phone repair, field list) lives in lib.js so it can
    be unit-tested under Node. See test.js. */
-const { FIELDS, EMAIL_ISH, parseCSV, findHeaderRow, fixPhone,
-        missingRequired } = LeadLib;
+const { EMAIL_ISH, parseCSV, findHeaderRow, fixPhone,
+        missingRequired, normaliseOption } = LeadLib;
+const FIELDS = PROFILE.fields;
 
 /* ---------- state ---------- */
 const S = {
@@ -78,6 +85,19 @@ function buildMapping() {
     const opts = S.headers.map((h) => '<option value="' + esc(h) + '"'
       + (h === picked ? ' selected' : '') + '>' + esc(h) + '</option>').join('');
 
+    /* A field with a fixed vocabulary gets a dropdown of the accepted values
+       rather than a free-text box, so a sector cannot be mistyped. */
+    const valueControl = f.options
+      ? '<select id="v-' + f.key + '" class="fld-val"'
+        + (picked === '__fixed__' ? '' : ' hidden') + '>'
+        + '<option value="">- pick a value -</option>'
+        + f.options.map((o) => '<option value="' + esc(o) + '"'
+          + (o === f.fixed ? ' selected' : '') + '>' + esc(o) + '</option>').join('')
+        + '</select>'
+      : '<input type="text" id="v-' + f.key + '" class="fld-val"'
+        + ' placeholder="value used for every row" value="' + esc(f.fixed || '') + '"'
+        + (picked === '__fixed__' ? '' : ' hidden') + '>';
+
     const d = document.createElement('div');
     d.className = 'fld';
     d.innerHTML = '<label for="m-' + f.key + '"><code>' + f.label + '</code>'
@@ -87,19 +107,21 @@ function buildMapping() {
       + '<option value="__fixed__">- fixed value -</option>'
       + opts
       + '</select>'
-      + '<input type="text" id="v-' + f.key + '" placeholder="value used for every row" value="'
-      + esc(f.fixed || '') + '"' + (picked === '__fixed__' ? '' : ' hidden') + '>';
+      + valueControl;
     box.appendChild(d);
 
-    const sel = d.querySelector('select');
-    const inp = d.querySelector('input');
+    /* By id, not by tag: an options field has two selects in here. */
+    const sel = d.querySelector('#m-' + f.key);
+    const val = d.querySelector('#v-' + f.key);
     if (picked === '__fixed__') sel.value = '__fixed__';
 
     sel.addEventListener('change', () => {
       S.map[f.key] = sel.value;
-      inp.hidden = sel.value !== '__fixed__';
+      val.hidden = sel.value !== '__fixed__';
     });
-    inp.addEventListener('input', () => { S.fixed[f.key] = inp.value; });
+    const read = () => { S.fixed[f.key] = val.value; };
+    val.addEventListener('input', read);
+    val.addEventListener('change', read);
   });
 }
 
@@ -146,28 +168,41 @@ function prepare() {
       swapped = true;
     }
 
-    const fix = fixPhone(phoneRaw);
-    const lead = {
-      firstName: valueOf(row, 'firstName'),
-      emailAddress: email,
-      phoneNumber: fix.value,
-      addressCity: valueOf(row, 'addressCity'),
-      cProject: valueOf(row, 'cProject'),
-      cSubSource: valueOf(row, 'cSubSource') || 'Meta',
-      cClientNomen: valueOf(row, 'cClientNomen'),
-      cProjectNomen: valueOf(row, 'cProjectNomen'),
-    };
+    const fix = fixPhone(phoneRaw, PROFILE.phone);
+
+    /* Built from the profile, so adding a CRM needs no change here. */
+    const lead = {};
+    FIELDS.forEach((f) => {
+      if (f.key === 'phoneNumber') { lead[f.key] = fix.value; return; }
+      if (f.key === 'emailAddress') { lead[f.key] = email; return; }
+      lead[f.key] = valueOf(row, f.key) || f.fixed || '';
+    });
 
     const notes = [];
     if (swapped) notes.push('phone and email were swapped');
     if (fix.why) notes.push(fix.why);
 
+    /* Fields with a fixed vocabulary, currently just cSector. A loose spelling
+       is accepted and rewritten to the canonical one; anything unrecognised is
+       refused rather than guessed at, because the CRM files leads by it. */
+    const badOption = [];
+    FIELDS.forEach((f) => {
+      if (!f.options || !lead[f.key]) return;
+      const canon = normaliseOption(lead[f.key], f.options);
+      if (canon === null) { badOption.push(f.label + ' "' + lead[f.key] + '"'); return; }
+      if (canon !== lead[f.key]) notes.push(f.label + ' read as "' + canon + '"');
+      lead[f.key] = canon;
+    });
+
     let state;
     if (!fix.ok) {
       state = 'bad';
-    } else if (missingRequired(lead).length) {
+    } else if (missingRequired(lead, FIELDS).length) {
       state = 'bad';
-      notes.push('missing required: ' + missingRequired(lead).join(', '));
+      notes.push('missing required: ' + missingRequired(lead, FIELDS).join(', '));
+    } else if (badOption.length) {
+      state = 'bad';
+      notes.push('not an accepted value: ' + badOption.join(', '));
     } else if (dupeOn && seen.has(fix.value)) {
       state = 'dupe';
       notes.push('same number as row ' + seen.get(fix.value));

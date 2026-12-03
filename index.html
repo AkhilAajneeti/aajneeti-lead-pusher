@@ -29,9 +29,13 @@
       </span>
       <span class="brand-text">
         <strong>Lead Uploader</strong>
-        <span class="sub">CSV &rarr; phone repair &rarr; CRM</span>
+        <span class="sub">MultiClient CRM &middot; Prestige and others</span>
       </span>
     </div>
+    <nav class="swap" aria-label="Which CRM to post to">
+      <a class="swap-b is-on" href="index.html" aria-current="page">MultiClient</a>
+      <a class="swap-b" href="aajneeti.html">Aajneeti</a>
+    </nav>
     <span id="health" class="pill pill-muted">
       <span class="pill-dot" aria-hidden="true"></span>checking proxy&hellip;
     </span>
@@ -183,11 +187,14 @@
   </section>
 
   <footer class="foot">
-    Runs on your machine. Phone repair lives in <code>lib.js</code> and is shared by this
-    page, <code>push.js</code> and the tests.
+    Runs on your machine. This page posts to the MultiClient CRM; the
+    <a href="aajneeti.html">Aajneeti CRM</a> is the other tab. Both share
+    <code>lib.js</code> with <code>push.js</code> and the tests.
   </footer>
 </main>
 
+<!-- Tells app.js which CRM profile to use. Must come before app.js. -->
+<script>window.CRM = 'multiclient';</script>
 <script src="lib.js"></script>
 <script src="app.js"></script>
 <!-- Visual feedback only. Loads after app.js and never calls into it. -->

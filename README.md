@@ -1,15 +1,49 @@
 # Aajneeti Lead Pusher
 
 Upload a CSV of leads → it repairs and filters the phone numbers → press **Post** and
-they go into the CRM. Runs as a static page plus one Cloudflare Pages Function.
+they go into the CRM. Runs as static pages plus Cloudflare Pages Functions.
 
 Independent of the portfolio repo — this is its own project.
 
 ---
 
+## Two CRMs
+
+There are two targets, one page each, and a toggle in the top bar to switch between them.
+The URL always tells you which you are pointed at.
+
+| | MultiClient | Aajneeti |
+|---|---|---|
+| Page | `/` (`index.html`) | `/aajneeti` (`aajneeti.html`) |
+| Endpoint | `multiclientapi.aajneetiadvertising.com` | `api.crm.aajneetiadvertising.com` |
+| Proxy | `/api/lead` | `/api/aajneeti-lead` |
+| Phone sent as | `+919582449101` | `9582449101` — **no country code** |
+| Project field | `cProject` + `cProjectNomen` | `cProjectName` |
+| Client/vertical | `cClientNomen` | `cSector` (fixed list) + `cSubSector` |
+| Also | `cSubSource` (default `Meta`) | `cQuestion`, `source` (default `website`) |
+| Required | `firstName`, `phoneNumber`, `cProject`, `cProjectNomen`, `cClientNomen` | `firstName`, `phoneNumber`, `cSector` |
+| CLI | default | `--crm aajneeti` |
+
+Everything that differs lives in `PROFILES` in `lib.js`. The pages, the CLI and the tests
+all read it, so adding a third CRM is a new entry there plus a proxy and a page — not a
+new copy of the logic.
+
+**The phone formats are not interchangeable.** Posting a `+91`-prefixed number to the
+Aajneeti CRM is refused, and vice versa. The same applies to an `--exclude` list: it is
+built in the format of whichever CRM you are posting to.
+
+### `cSector` (Aajneeti only)
+
+Must be one of 39 accepted values. Spelling is matched ignoring case, spaces and
+underscores — `real estate`, `RealEstate` and `REAL_ESTATE` all become `RealEstate`,
+which is what gets sent. Anything unrecognised is **rejected, not guessed at**, because
+the CRM files the lead by it. In the web UI the field offers the list as a dropdown.
+
+---
+
 ## Why the proxy exists (don't remove it)
 
-The CRM endpoint `https://multiclientapi.aajneetiadvertising.com/`:
+**Both** CRM endpoints behave the same way, each confirmed against the live endpoint:
 
 - sends **no CORS headers**, and
 - answers an `OPTIONS` preflight with **HTTP 400**.
@@ -17,14 +51,19 @@ The CRM endpoint `https://multiclientapi.aajneetiadvertising.com/`:
 A browser therefore **cannot** POST JSON to it directly — the request is blocked before
 it leaves the page. That is why posting from a plain frontend never worked.
 
-`functions/api/lead.js` runs on Cloudflare's edge, so the browser only talks to your own
-origin (`/api/lead`, same-origin, no CORS) and the edge talks to the CRM server-to-server.
-It also sidesteps Cloudflare's bot challenge, which rejected non-browser clients.
+The Pages Functions run on Cloudflare's edge, so the browser only talks to your own
+origin (same-origin, no CORS) and the edge talks to the CRM server-to-server. They also
+sidestep Cloudflare's bot challenge, which rejected non-browser clients.
 
 ```
-browser ──POST /api/lead──> Pages Function ──POST──> multiclientapi…
-         (same origin)        (server-side)
+browser ──POST /api/lead ─────────> Pages Function ──POST──> multiclientapi…
+browser ──POST /api/aajneeti-lead─> Pages Function ──POST──> api.crm…
+         (same origin)               (server-side)
 ```
+
+Each proxy re-validates server-side, so a stale page cannot push a bad row through, and
+each forwards **only** its own CRM's fields — a `cProject` sent to the Aajneeti proxy is
+dropped rather than passed on.
 
 ---
 
@@ -114,6 +153,7 @@ node push.js "C:\path\to\leads.csv" --post    :: posts, after you type yes
 | `--exclude FILE` | CSV of leads **already in the CRM** — their numbers are skipped. Repeatable. |
 | `--key KEY` | send `x-access-key`, for a proxy that has `ACCESS_KEY` set |
 | `--set field=value` | force a field on every row, e.g. `--set cProject=prestige`. Repeatable. |
+| `--crm NAME` | which CRM: `multiclient` (default) or `aajneeti` |
 | `--yes` | skip the confirmation prompt (for scheduled runs) |
 | `--url URL` | post somewhere else |
 | `--log FILE` | log location (default `<csv>-log.csv`) |
@@ -121,7 +161,7 @@ node push.js "C:\path\to\leads.csv" --post    :: posts, after you type yes
 Safety built in: it is a dry run unless you pass `--post`, it then asks you to type `yes`,
 `Ctrl+C` stops it cleanly, and every row is logged so `--resume` never double-posts.
 
-### Required fields
+### Required fields (MultiClient)
 
 Five fields must have a value or the row is refused — in the browser, in the CLI and
 again at the proxy:
@@ -146,6 +186,9 @@ row with `--set`:
 ```bat
 node push.js "leads.csv" --set cProject=prestige
 node push.js "leads.csv" --set cProject=prestige --set cClientNomen=PradeepRajput…
+
+:: the other CRM: different fields, and cSector is required
+node push.js "leads.csv" --crm aajneeti --set cSector=RealEstate
 ```
 
 `--set` overrides the sheet, so it also fixes a column that exists but is empty — which is

@@ -207,6 +207,56 @@ npx wrangler pages deploy . --project-name aajneeti-lead-pusher
 Then set `ACCESS_KEY` in Pages → Settings → Environment variables to a long random string,
 or anyone with the URL can write to your CRM. The CLI then needs `--key <that value>`.
 
+
+## Second CRM: Aajneeti (added 2026-12-03)
+
+A second target, `https://api.crm.aajneetiadvertising.com/`, on its own page with a
+toggle in the top bar. Probed before building: it behaves exactly like the first one —
+`OPTIONS` returns 400 and there are no CORS headers — so it needs its own proxy,
+`functions/api/aajneeti-lead.js`.
+
+Its payload, from the sample supplied:
+
+```json
+{ "firstName": "...", "phoneNumber": "8777573742", "emailAddress": "...",
+  "addressCity": "...", "cProjectName": "...", "cQuestion": "...",
+  "cSector": "RealEstate", "cSubSector": "...", "source": "website" }
+```
+
+**`phoneNumber` has no `+91`** — bare 10 digits. That is the one thing most likely to be
+wrong, because it is read off a single sample rather than tested against the live API. If
+it turns out `+91` is wanted, change `phone` for the profile in `lib.js` from `bare10` to
+`plus91` and nothing else moves.
+
+`cSector` must be one of 39 listed values; matching ignores case, spaces and underscores,
+and the canonical spelling is sent. Unknown values are rejected rather than guessed.
+
+Everything that differs between the two CRMs is in `PROFILES` in `lib.js` — endpoint,
+proxy path, page, phone format, field list. `app.js` reads it via `window.CRM`, set by a
+one-line script in each page; `push.js` via `--crm`. There is one copy of the pipeline,
+not one per CRM.
+
+Still unconfirmed, and worth asking before a real batch: whether `cProjectName`,
+`cQuestion` and `cSubSector` are mandatory (currently optional), and whether `source`
+should ever be anything but `website`.
+
+### A real bug this work uncovered, which affected the first CRM too
+
+`push.js` called `log.end()` and then `process.exit()`. `end()` only *starts* the flush,
+so the process died with the tail of the log still buffered: a run of 8 wrote 7 lines.
+`--resume` reads that log to decide what still needs sending, so a row that was posted
+but missing from the log would be **posted a second time** — the one thing this tool
+exists to prevent. The earlier 2426-row run may have a log one line short for the same
+reason; the leads went in fine, but do not trust the last line of that log.
+
+Now the log is awaited to disk before anything touches the exit path.
+
+The same exit race was aborting the process with a libuv assertion in `async.c` whenever
+`--concurrency` was 2 or more, so a run that posted everything still reported exit 127.
+A 150ms settle after the flush lets the sockets retire; verified clean at concurrency 12.
+
+---
+
 ## Conventions to follow
 
 - **Never post to the CRM without explicit confirmation.** The CLI is a dry run unless

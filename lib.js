@@ -3,7 +3,9 @@
 (function (root) {
   'use strict';
 
-  /* ---------- the 8 fields the CRM accepts ---------- */
+  /* ---------- the 8 fields the MultiClient CRM accepts ----------
+     This is the original target. Its own quirk: phoneNumber must be
+     +91 followed by 10 digits. See PROFILES at the bottom. */
   const FIELDS = [
     { key: 'firstName',     label: 'firstName',     req: true,  alias: ['name', 'firstname', 'first name', 'full name', 'lead name', 'customer name', 'client name'] },
     { key: 'phoneNumber',   label: 'phoneNumber',   req: true,  alias: ['phonenumber', 'phone', 'phone number', 'mobile', 'mobile number', 'contact', 'contact number', 'number'] },
@@ -13,6 +15,36 @@
     { key: 'cProjectNomen', label: 'cProjectNomen', req: true,  alias: ['projectnomen', 'cprojectnomen', 'project nomen'] },
     { key: 'cClientNomen',  label: 'cClientNomen',  req: true,  alias: ['cclientnomen', 'clientnomen', 'client', 'client nomen'] },
     { key: 'cSubSource',    label: 'cSubSource',    req: false, alias: ['csubsource', 'subsource', 'source'], fixed: 'Meta' },
+  ];
+
+  /* ---------- the values cSector accepts on the Aajneeti CRM ----------
+     Supplied as a fixed list, so anything else is almost certainly a typo or
+     a stale column. Matched case- and space-insensitively, and the canonical
+     spelling below is what gets sent. */
+  const CSECTORS = [
+    'HigherEducation', 'Automobiles', 'Political', 'Interior', 'RealEstate',
+    'Leasing', 'WebDev', 'DubaiRELG', 'WikipediaBrands', 'WikipediaPoliticians',
+    'PlotsRELG', 'B2B', 'GoogleAds', 'FacebookAds', 'LinkedinAds', 'SEO', 'ORM',
+    'ContentMarketing', 'AppDev', 'RealEstateCityPages', 'Banquet Hall',
+    'Study abroad', 'Contact form', 'CaseStudy', 'PreWedding', 'BridalMakeup',
+    'DJMusic', 'FoodCatering', 'LuxuryEventPlanners', 'LuxuryTransportation',
+    'PhotographersVideographers', 'WeddingFloralDecor', 'Tour_Travel',
+    'CoWorking', 'LogoDesign', 'CRM', 'MoversPackers', 'Solar', 'RELG_Events',
+  ];
+
+  /* ---------- the 9 fields the Aajneeti CRM accepts ----------
+     Different field names from the MultiClient CRM, and its sample payload
+     carries a bare 10-digit phone with no +91. */
+  const AAJNEETI_FIELDS = [
+    { key: 'firstName',    label: 'firstName',    req: true,  alias: ['name', 'firstname', 'first name', 'full name', 'lead name', 'customer name', 'client name'] },
+    { key: 'phoneNumber',  label: 'phoneNumber',  req: true,  alias: ['phonenumber', 'phone', 'phone number', 'mobile', 'mobile number', 'contact', 'contact number', 'number'] },
+    { key: 'emailAddress', label: 'emailAddress', req: false, alias: ['emailaddress', 'email', 'email address', 'mail', 'e-mail'] },
+    { key: 'addressCity',  label: 'addressCity',  req: false, alias: ['city', 'addresscity', 'town', 'location', 'address city'] },
+    { key: 'cProjectName', label: 'cProjectName', req: false, alias: ['cprojectname', 'projectname', 'project name', 'project', 'cproject'] },
+    { key: 'cQuestion',    label: 'cQuestion',    req: false, alias: ['cquestion', 'question', 'requirement', 'enquiry', 'query', 'bhk'] },
+    { key: 'cSector',      label: 'cSector',      req: true,  alias: ['csector', 'sector', 'vertical', 'category'], options: CSECTORS },
+    { key: 'cSubSector',   label: 'cSubSector',   req: false, alias: ['csubsector', 'subsector', 'sub sector', 'segment'] },
+    { key: 'source',       label: 'source',       req: false, alias: ['source', 'leadsource', 'lead source', 'utm_source'], fixed: 'website' },
   ];
 
   const EMAIL_ISH = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -72,7 +104,13 @@
   /* =========================================================
      Phone repair - the whole point of this tool
      ========================================================= */
-  function fixPhone(raw) {
+  function fixPhone(raw, format) {
+    /* 'plus91' (default) -> +919582449101, what the MultiClient CRM wants.
+       'bare10'           -> 9582449101,    what the Aajneeti CRM's sample
+                                            payload shows. The repair and the
+                                            rejections are the same either way;
+                                            only the returned shape differs. */
+    const bare = format === 'bare10';
     const original = String(raw == null ? '' : raw).trim();
     if (!original) return { ok: false, value: '', why: 'no phone number' };
 
@@ -84,10 +122,14 @@
     let note = '';
 
     if (d.indexOf('91') === 0 && d.length >= 12) {
-      if (d.length > 12) note = 'trimmed extra digits after +91';
+      if (d.length > 12) note = 'trimmed extra digits after 91';
       d = d.slice(2, 12);
+      /* In bare10 the country code is being removed, which is worth saying.
+         In plus91 it is only reformatting, so it stays unremarked. */
+      if (bare && !note) note = 'dropped the 91 country code';
     } else if (d.length === 10) {
-      note = 'added +91';
+      /* Already the shape bare10 wants, so nothing happened. */
+      if (!bare) note = 'added +91';
     } else if (d.length === 11 && d[0] === '0') {
       d = d.slice(1);
       note = 'dropped the leading 0';
@@ -101,7 +143,7 @@
           return {
             ok: false,
             value: '+' + d,
-            why: 'foreign number (' + FOREIGN_CC[cc] + ') - the CRM only takes +91',
+            why: 'foreign number (' + FOREIGN_CC[cc] + ') - the CRM only takes Indian mobiles',
           };
         }
       }
@@ -113,7 +155,7 @@
         : 'does not start with 6, 7, 8 or 9';
       return { ok: false, value: original, why: why };
     }
-    return { ok: true, value: '+91' + d, why: note };
+    return { ok: true, value: (bare ? '' : '+91') + d, why: note };
   }
 
   /* =========================================================
@@ -127,8 +169,8 @@
 
      Returns an array of field labels, empty when the lead is complete.
      ========================================================= */
-  function missingRequired(lead) {
-    return FIELDS
+  function missingRequired(lead, fields) {
+    return (fields || FIELDS)
       .filter(function (f) { return f.req; })
       .filter(function (f) {
         const v = lead == null ? '' : lead[f.key];
@@ -147,7 +189,7 @@
      Returns a Set of '+91XXXXXXXXXX' strings. Anything unparseable is
      ignored rather than guessed at.
      ========================================================= */
-  function phoneSetFromCSV(text) {
+  function phoneSetFromCSV(text, format) {
     const out = new Set();
     const rows = parseCSV(text);
     if (!rows.length) return out;
@@ -169,15 +211,74 @@
          export with an unfamiliar header still contributes. */
       const cells = col === -1 ? row : [row[col]];
       for (let j = 0; j < cells.length; j++) {
-        const fx = fixPhone(cells[j]);
+        const fx = fixPhone(cells[j], format);
         if (fx.ok) { out.add(fx.value); if (col !== -1) break; }
       }
     }
     return out;
   }
 
+  /* =========================================================
+     Match a value against a field's fixed vocabulary.
+
+     cSector is the only one of these so far. Comparison ignores case, spaces
+     and underscores, so "real estate", "RealEstate" and "REAL_ESTATE" all land
+     on the canonical "RealEstate", which is what gets sent. Returns null when
+     nothing matches, and the caller decides whether that is fatal.
+     ========================================================= */
+  function normaliseOption(value, options) {
+    const flat = function (x) {
+      return String(x == null ? '' : x).toLowerCase().replace(/[\s_-]+/g, '');
+    };
+    const want = flat(value);
+    if (!want) return null;
+    for (let i = 0; i < options.length; i++) {
+      if (flat(options[i]) === want) return options[i];
+    }
+    return null;
+  }
+
+  /* =========================================================
+     The CRMs this tool can post to.
+
+     Each one is a separate endpoint with its own field names and its own idea
+     of a phone number, so everything that differs between them lives here and
+     nowhere else. app.js picks one via window.CRM, push.js via --crm.
+     ========================================================= */
+  const PROFILES = {
+    multiclient: {
+      key: 'multiclient',
+      label: 'MultiClient',
+      note: 'Prestige and the other MultiClient projects',
+      endpoint: 'https://multiclientapi.aajneetiadvertising.com/',
+      api: '/api/lead',
+      page: 'index.html',
+      phone: 'plus91',
+      fields: FIELDS,
+    },
+    aajneeti: {
+      key: 'aajneeti',
+      label: 'Aajneeti',
+      note: 'Aajneeti Advertising CRM, all sectors',
+      endpoint: 'https://api.crm.aajneetiadvertising.com/',
+      api: '/api/aajneeti-lead',
+      page: 'aajneeti.html',
+      phone: 'bare10',
+      fields: AAJNEETI_FIELDS,
+    },
+  };
+
+  function profile(key) {
+    return PROFILES[key] || PROFILES.multiclient;
+  }
+
   const api = {
     FIELDS: FIELDS,
+    AAJNEETI_FIELDS: AAJNEETI_FIELDS,
+    CSECTORS: CSECTORS,
+    PROFILES: PROFILES,
+    profile: profile,
+    normaliseOption: normaliseOption,
     missingRequired: missingRequired,
     phoneSetFromCSV: phoneSetFromCSV,
     FOREIGN_CC: FOREIGN_CC,

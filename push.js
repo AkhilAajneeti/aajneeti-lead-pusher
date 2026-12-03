@@ -17,6 +17,9 @@
  *   --key KEY           send x-access-key, for a proxy with ACCESS_KEY set
  *   --set field=value   force a field on every row, e.g. --set cProject=prestige.
  *                       Use when the sheet has no column for it. Repeatable.
+ *   --crm NAME          which CRM to post to: multiclient (default) or
+ *                       aajneeti. Each has its own endpoint, field names and
+ *                       phone format - see PROFILES in lib.js.
  *   --yes               skip the "type yes to continue" prompt
  */
 'use strict';
@@ -26,10 +29,10 @@ const path = require('path');
 const readline = require('readline');
 const L = require('./lib.js');
 
-const DEFAULT_URL = 'https://multiclientapi.aajneetiadvertising.com/';
+/* Resolved from --crm further down; each profile carries its own endpoint. */
 
 /* ---------- args ---------- */
-const TAKES_VALUE = ['limit', 'concurrency', 'url', 'log', 'key'];
+const TAKES_VALUE = ['limit', 'concurrency', 'url', 'log', 'key', 'crm'];
 const REPEATABLE = ['exclude', 'set'];
 const BOOLEANS = ['post', 'allow-dupes', 'resume', 'yes'];
 
@@ -63,7 +66,7 @@ if (!file) {
   console.log('Usage: node push.js <file.csv> [--post] [--allow-dupes] [--limit N]');
   console.log('       [--concurrency N] [--url URL] [--log FILE] [--resume] [--yes]');
   console.log('       [--exclude already-in-crm.csv] [--key ACCESS_KEY]');
-  console.log('       [--set field=value]');
+  console.log('       [--set field=value] [--crm multiclient|aajneeti]');
   console.log('\nWithout --post it is a dry run: it checks everything and sends nothing.');
   process.exit(1);
 }
@@ -75,15 +78,27 @@ if (!fs.existsSync(file)) {
 const DO_POST = flag('post');
 const ALLOW_DUPES = flag('allow-dupes');
 const RESUME = flag('resume');
+/* Which CRM. Unknown names are refused rather than silently falling back to
+   the default, because posting to the wrong CRM cannot be undone. */
+const CRM_NAME = opt('crm', 'multiclient');
+if (!L.PROFILES[CRM_NAME]) {
+  console.error('--crm: no such CRM "' + CRM_NAME + '". Valid: ' +
+    Object.keys(L.PROFILES).join(', '));
+  process.exit(1);
+}
+const P = L.PROFILES[CRM_NAME];
+const PFIELDS = P.fields;
+const DEFAULT_URL = P.endpoint;
+
 const EXCLUDE = opts['exclude'] || [];
 const SET = {};
 (opts['set'] || []).forEach((pair) => {
   const i = String(pair).indexOf('=');
   const key = i === -1 ? pair : pair.slice(0, i);
   if (i === -1) { console.error('--set needs field=value, got: ' + pair); process.exit(1); }
-  if (!L.FIELDS.some((f) => f.key === key)) {
-    console.error('--set: no such field "' + key + '". Valid: ' +
-      L.FIELDS.map((f) => f.key).join(', '));
+  if (!PFIELDS.some((f) => f.key === key)) {
+    console.error('--set: no such field "' + key + '" for ' + CRM_NAME + '. Valid: ' +
+      PFIELDS.map((f) => f.key).join(', '));
     process.exit(1);
   }
   SET[key] = pair.slice(i + 1).trim();
@@ -111,11 +126,14 @@ const pick = (f) => {
   return -1;
 };
 const COL = {};
-L.FIELDS.forEach((f) => { COL[f.key] = pick(f); });
+PFIELDS.forEach((f) => { COL[f.key] = pick(f); });
 
+console.log('crm      : ' + P.label + '  (' + URL_ + ')');
+console.log('phone    : ' + (P.phone === 'bare10'
+  ? '10 digits, no country code' : '+91 and 10 digits'));
 console.log('file     : ' + path.basename(file));
 console.log('header   : line ' + (h + 1) + '  (' + headers.join(', ') + ')');
-console.log('mapping  : ' + L.FIELDS.map((f) =>
+console.log('mapping  : ' + PFIELDS.map((f) =>
   f.key + ' <- ' + (COL[f.key] === -1 ? (f.fixed ? '"' + f.fixed + '"' : 'EMPTY') : headers[COL[f.key]])
 ).join('\n           '));
 
@@ -127,7 +145,7 @@ if (COL.firstName === -1 || COL.phoneNumber === -1) {
 const cell = (r, key) => {
   const i = COL[key];
   if (i === -1) {
-    const f = L.FIELDS.find((x) => x.key === key);
+    const f = PFIELDS.find((x) => x.key === key);
     return f && f.fixed ? f.fixed : '';
   }
   return (r[i] || '').trim();
@@ -140,7 +158,7 @@ const inCRM = new Set();
 for (const f of EXCLUDE) {
   if (!fs.existsSync(f)) { console.error('--exclude file not found: ' + f); process.exit(1); }
   const before = inCRM.size;
-  L.phoneSetFromCSV(fs.readFileSync(f, 'utf8')).forEach((v) => inCRM.add(v));
+  L.phoneSetFromCSV(fs.readFileSync(f, 'utf8'), P.phone).forEach((v) => inCRM.add(v));
   console.log('exclude  : ' + (inCRM.size - before) + ' new numbers from ' + path.basename(f));
 }
 if (inCRM.size) console.log('exclude  : ' + inCRM.size + ' numbers already in the CRM, will be skipped');
@@ -159,25 +177,22 @@ data.forEach((r, idx) => {
     notes.push('phone/email swapped');
   }
 
-  const fx = L.fixPhone(phone);
+  const fx = L.fixPhone(phone, P.phone);
   if (fx.why) notes.push(fx.why);
 
-  const lead = {
-    firstName: cell(r, 'firstName'),
-    emailAddress: email,
-    phoneNumber: fx.value,
-    addressCity: cell(r, 'addressCity'),
-    cProject: cell(r, 'cProject'),
-    cSubSource: cell(r, 'cSubSource') || 'Meta',
-    cClientNomen: cell(r, 'cClientNomen'),
-    cProjectNomen: cell(r, 'cProjectNomen'),
-  };
+  /* Built from the profile, so adding a CRM needs no change here. */
+  const lead = {};
+  PFIELDS.forEach((f) => {
+    if (f.key === 'phoneNumber') { lead[f.key] = fx.value; return; }
+    if (f.key === 'emailAddress') { lead[f.key] = email; return; }
+    lead[f.key] = cell(r, f.key) || f.fixed || '';
+  });
 
   /* --set wins over the sheet, so a missing column can be filled for every row. */
   Object.keys(SET).forEach((k) => { lead[k] = SET[k]; });
 
   if (!fx.ok) { rejected.push({ line, phone, why: fx.why, name: lead.firstName }); return; }
-  const missing = L.missingRequired(lead);
+  const missing = L.missingRequired(lead, PFIELDS);
   if (missing.length) {
     rejected.push({
       line, phone, name: lead.firstName,
@@ -185,6 +200,25 @@ data.forEach((r, idx) => {
     });
     return;
   }
+  /* Fields with a fixed vocabulary, currently just cSector. A loose spelling is
+     rewritten to the canonical one; anything unrecognised is refused, because
+     the CRM files the lead by it. */
+  let optionProblem = null;
+  for (const f of PFIELDS) {
+    if (!f.options || !lead[f.key]) continue;
+    const canon = L.normaliseOption(lead[f.key], f.options);
+    if (canon === null) {
+      optionProblem = f.label + ' "' + lead[f.key] + '" is not an accepted value';
+      break;
+    }
+    if (canon !== lead[f.key]) notes.push(f.label + ' read as "' + canon + '"');
+    lead[f.key] = canon;
+  }
+  if (optionProblem) {
+    rejected.push({ line, phone, why: optionProblem, name: lead.firstName });
+    return;
+  }
+
   if (inCRM.has(fx.value)) {
     skippedInCRM.push({ line, phone: fx.value, name: lead.firstName });
     return;
@@ -293,7 +327,23 @@ if (!queue.length) { console.log('\nNothing to send.'); process.exit(0); }
 
   console.log('\nposting with ' + CONC + ' at a time, log -> ' + LOGFILE + '\n');
   await Promise.all(Array.from({ length: Math.min(CONC, queue.length) }, worker));
-  log.end();
+
+  /* Wait for the log to reach disk before going anywhere near process.exit().
+     end() only starts the flush, so exiting straight after it dropped whatever
+     was still buffered - a run of 8 was logging 7 - and --resume reads this
+     file to decide what still needs sending. A row posted but missing from the
+     log gets posted a second time, which is the one thing this tool must not
+     do. The same exit race was tripping a libuv assertion on Windows. */
+  await new Promise((res, rej) => { log.on('error', rej); log.end(res); });
+
+  /* Let the sockets and the file handle retire before the process tears down.
+     Without this, a run with --concurrency 2 or more aborted on Windows with
+     a libuv assertion in async.c and exited 127, so a run that had posted
+     everything still looked like a failure to anything reading the exit
+     status. It happens after the log is safely on disk, so no lead was ever
+     at risk - but an alarming abort on a tool that writes to a live CRM is
+     worth 150ms. Verified against --concurrency 12. */
+  await new Promise((r) => setTimeout(r, 150));
 
   const secs = Math.round((Date.now() - t0) / 1000);
   console.log('\n--- done ----------------------------------------------');
