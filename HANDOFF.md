@@ -228,8 +228,15 @@ Its payload, from the sample supplied:
 if a real post is ever refused on the number, change `phone` for the profile in `lib.js`
 from `bare10` to `plus91` and nothing else moves.
 
-`cSector` must be one of 39 listed values; matching ignores case, spaces and underscores,
-and the canonical spelling is sent. Unknown values are rejected rather than guessed.
+`cSector`: `lib.js` knows 40 names and matching ignores case, spaces and underscores, so
+the canonical spelling is what gets sent. **The list does not gate anything.** An
+unlisted value is sent as typed and flagged in the row's note.
+
+It started as a whitelist and that was wrong. The list supplied was incomplete — it had
+no `Farmhouse` — and Akhil's first real upload was refused row by row, every row, for a
+sector that his CRM accepts. The list is a convenience for spelling and for the dropdown;
+the CRM decides what is valid. A test now holds that an unlisted sector cannot become
+fatal again, in the page, the CLI or the proxy.
 
 Everything that differs between the two CRMs is in `PROFILES` in `lib.js` — endpoint,
 proxy path, page, phone format, field list. `app.js` reads it via `window.CRM`, set by a

@@ -195,28 +195,27 @@ data.forEach((r, idx) => {
   const missing = L.missingRequired(lead, PFIELDS);
   if (missing.length) {
     rejected.push({
-      line, phone, name: lead.firstName,
+      /* The repaired number, not the raw cell: this row failed on a field,
+         not on its phone, and showing the raw value here reads as if the
+         number was the problem. */
+      line, phone: fx.value, name: lead.firstName,
       why: 'missing required: ' + missing.join(', '),
     });
     return;
   }
-  /* Fields with a fixed vocabulary, currently just cSector. A loose spelling is
-     rewritten to the canonical one; anything unrecognised is refused, because
-     the CRM files the lead by it. */
-  let optionProblem = null;
+  /* Fields with a known vocabulary, currently just cSector. A loose spelling is
+     rewritten to the canonical one. A value that is not in the list is sent as
+     typed and flagged, not blocked: the list has already proved incomplete
+     once, and the CRM is the authority on what it accepts. */
   for (const f of PFIELDS) {
     if (!f.options || !lead[f.key]) continue;
     const canon = L.normaliseOption(lead[f.key], f.options);
     if (canon === null) {
-      optionProblem = f.label + ' "' + lead[f.key] + '" is not an accepted value';
-      break;
+      notes.push(f.label + ' "' + lead[f.key] + '" is not in the known list, sending as typed');
+      continue;
     }
     if (canon !== lead[f.key]) notes.push(f.label + ' read as "' + canon + '"');
     lead[f.key] = canon;
-  }
-  if (optionProblem) {
-    rejected.push({ line, phone, why: optionProblem, name: lead.firstName });
-    return;
   }
 
   if (inCRM.has(fx.value)) {

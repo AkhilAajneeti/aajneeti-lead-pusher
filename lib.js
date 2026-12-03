@@ -17,10 +17,16 @@
     { key: 'cSubSource',    label: 'cSubSource',    req: false, alias: ['csubsource', 'subsource', 'source'], fixed: 'Meta' },
   ];
 
-  /* ---------- the values cSector accepts on the Aajneeti CRM ----------
-     Supplied as a fixed list, so anything else is almost certainly a typo or
-     a stale column. Matched case- and space-insensitively, and the canonical
-     spelling below is what gets sent. */
+  /* ---------- cSector values known for the Aajneeti CRM ----------
+     This list is a convenience, NOT a gate. It was supplied as "the list" and
+     turned out to be incomplete - Farmhouse is a real sector that was missing
+     from it and every lead carrying it was refused. The CRM is the authority
+     on what it accepts, so a value that is not here is sent as typed and
+     flagged in the row's note, never blocked.
+
+     What the list still earns: a dropdown in the web UI, and matching that
+     ignores case, spaces and underscores so "real estate" is sent as the
+     canonical "RealEstate" rather than as a second spelling of it. */
   const CSECTORS = [
     'HigherEducation', 'Automobiles', 'Political', 'Interior', 'RealEstate',
     'Leasing', 'WebDev', 'DubaiRELG', 'WikipediaBrands', 'WikipediaPoliticians',
@@ -30,6 +36,7 @@
     'DJMusic', 'FoodCatering', 'LuxuryEventPlanners', 'LuxuryTransportation',
     'PhotographersVideographers', 'WeddingFloralDecor', 'Tour_Travel',
     'CoWorking', 'LogoDesign', 'CRM', 'MoversPackers', 'Solar', 'RELG_Events',
+    'Farmhouse',
   ];
 
   /* ---------- the 9 fields the Aajneeti CRM accepts ----------

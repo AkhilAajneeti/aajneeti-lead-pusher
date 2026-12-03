@@ -182,14 +182,17 @@ function prepare() {
     if (swapped) notes.push('phone and email were swapped');
     if (fix.why) notes.push(fix.why);
 
-    /* Fields with a fixed vocabulary, currently just cSector. A loose spelling
-       is accepted and rewritten to the canonical one; anything unrecognised is
-       refused rather than guessed at, because the CRM files leads by it. */
-    const badOption = [];
+    /* Fields with a known vocabulary, currently just cSector. A loose spelling
+       is rewritten to the canonical one. A value that is not in the list is
+       sent as typed and flagged, not blocked: the list has already proved
+       incomplete once, and the CRM is the authority on what it accepts. */
     FIELDS.forEach((f) => {
       if (!f.options || !lead[f.key]) return;
       const canon = normaliseOption(lead[f.key], f.options);
-      if (canon === null) { badOption.push(f.label + ' "' + lead[f.key] + '"'); return; }
+      if (canon === null) {
+        notes.push(f.label + ' "' + lead[f.key] + '" is not in the known list, sending as typed');
+        return;
+      }
       if (canon !== lead[f.key]) notes.push(f.label + ' read as "' + canon + '"');
       lead[f.key] = canon;
     });
@@ -200,9 +203,6 @@ function prepare() {
     } else if (missingRequired(lead, FIELDS).length) {
       state = 'bad';
       notes.push('missing required: ' + missingRequired(lead, FIELDS).join(', '));
-    } else if (badOption.length) {
-      state = 'bad';
-      notes.push('not an accepted value: ' + badOption.join(', '));
     } else if (dupeOn && seen.has(fix.value)) {
       state = 'dupe';
       notes.push('same number as row ' + seen.get(fix.value));
@@ -212,7 +212,7 @@ function prepare() {
     }
 
     S.prepared.push({
-      line: i + 1, lead: lead, state: state,
+      line: i + 1, lead: lead, state: state, phoneOk: fix.ok,
       note: notes.join('; '), raw: phoneRaw, result: null,
     });
   });
@@ -249,8 +249,8 @@ function renderPreview() {
   $('#preview tbody').innerHTML = show.map((p) => '<tr>'
     + '<td class="t-dim">' + p.line + '</td>'
     + '<td>' + esc(p.lead.firstName || '-') + '</td>'
-    + '<td class="mono' + (p.state === 'bad' ? ' t-bad' : '') + '">'
-    + esc(p.state === 'bad' ? p.raw : p.lead.phoneNumber) + '</td>'
+    + '<td class="mono' + (p.phoneOk ? '' : ' t-bad') + '">'
+    + esc(p.phoneOk ? p.lead.phoneNumber : p.raw) + '</td>'
     + '<td>' + esc(p.lead.emailAddress || '-') + '</td>'
     + '<td>' + esc(p.lead.addressCity || '-') + '</td>'
     + '<td class="note">' + esc(p.note || '-') + '</td>'

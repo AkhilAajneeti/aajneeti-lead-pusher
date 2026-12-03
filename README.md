@@ -19,7 +19,7 @@ The URL always tells you which you are pointed at.
 | Proxy | `/api/lead` | `/api/aajneeti-lead` |
 | Phone sent as | `+919582449101` | `9582449101` — **no country code** |
 | Project field | `cProject` + `cProjectNomen` | `cProjectName` |
-| Client/vertical | `cClientNomen` | `cSector` (fixed list) + `cSubSector` |
+| Client/vertical | `cClientNomen` | `cSector` (known list, not enforced) + `cSubSector` |
 | Also | `cSubSource` (default `Meta`) | `cQuestion`, `source` (default `website`) |
 | Required | `firstName`, `phoneNumber`, `cProject`, `cProjectNomen`, `cClientNomen` | `firstName`, `phoneNumber`, `cSector` |
 | CLI | default | `--crm aajneeti` |
@@ -34,10 +34,19 @@ built in the format of whichever CRM you are posting to.
 
 ### `cSector` (Aajneeti only)
 
-Must be one of 39 accepted values. Spelling is matched ignoring case, spaces and
+`lib.js` knows 40 sector names. Spelling is matched ignoring case, spaces and
 underscores — `real estate`, `RealEstate` and `REAL_ESTATE` all become `RealEstate`,
-which is what gets sent. Anything unrecognised is **rejected, not guessed at**, because
-the CRM files the lead by it. In the web UI the field offers the list as a dropdown.
+which is what gets sent, so one sector never arrives under three spellings. The web UI
+offers the list as a dropdown.
+
+**The list does not gate anything.** A sector that is not in it is sent **as typed** and
+flagged in the row's note. It is a convenience, not a whitelist — the CRM is the
+authority on what it accepts.
+
+That was learned the hard way: the list was first treated as complete and a real upload
+was refused row by row because `Farmhouse` was missing from it. `Farmhouse` is in the list
+now, and more to the point an unlisted value can no longer block anything, in the page,
+the CLI or the proxy. A test holds that behaviour in place.
 
 ---
 

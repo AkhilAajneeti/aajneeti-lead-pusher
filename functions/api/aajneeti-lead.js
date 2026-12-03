@@ -32,7 +32,8 @@ const PHONE_RE = /^[6-9]\d{9}$/;
    a Worker and cannot import it. */
 const REQUIRED = ['firstName', 'cSector'];
 
-/* Must match CSECTORS in lib.js. */
+/* Must match CSECTORS in lib.js - test.js parses this array back out and
+   compares the two. Used only for canonical spelling, not as a gate. */
 const CSECTORS = [
   'HigherEducation', 'Automobiles', 'Political', 'Interior', 'RealEstate',
   'Leasing', 'WebDev', 'DubaiRELG', 'WikipediaBrands', 'WikipediaPoliticians',
@@ -42,6 +43,7 @@ const CSECTORS = [
   'DJMusic', 'FoodCatering', 'LuxuryEventPlanners', 'LuxuryTransportation',
   'PhotographersVideographers', 'WeddingFloralDecor', 'Tour_Travel',
   'CoWorking', 'LogoDesign', 'CRM', 'MoversPackers', 'Solar', 'RELG_Events',
+  'Farmhouse',
 ];
 
 const CORS = {
@@ -113,16 +115,13 @@ export async function onRequestPost({ request, env }) {
     }, 422);
   }
 
-  /* Accept a loosely spelled sector but send the canonical value. */
+  /* Accept a loosely spelled sector and send the canonical value. A sector
+     that is not in the list is forwarded as typed rather than refused: the
+     list proved incomplete (Farmhouse was missing and every lead carrying it
+     was rejected here), and the CRM is the authority on what it accepts.
+     The list is still worth keeping for the canonical spelling. */
   const sector = CSECTORS.find((s) => flat(s) === flat(lead.cSector));
-  if (!sector) {
-    return json({
-      ok: false, skipped: true,
-      error: 'cSector "' + lead.cSector + '" is not one of the accepted values.',
-      sectors: CSECTORS,
-    }, 422);
-  }
-  lead.cSector = sector;
+  if (sector) lead.cSector = sector;
 
   const upstream = env.AAJNEETI_UPSTREAM_URL || UPSTREAM_DEFAULT;
   let res, text;

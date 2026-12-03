@@ -205,8 +205,12 @@ eq('plus91 is still the default', L.fixPhone('9582449101').value, '+919582449101
 /* ---------- cSector vocabulary ---------- */
 console.log('cSector');
 {
-  eq('39 sectors', L.CSECTORS.length, 39);
+  eq('40 sectors', L.CSECTORS.length, 40);
   eq('no duplicates', new Set(L.CSECTORS).size, L.CSECTORS.length);
+  /* Farmhouse was missing from the list first supplied and blocked a real
+     upload. It is here now, and more importantly an unlisted sector is no
+     longer fatal - see the note on CSECTORS in lib.js. */
+  eq('Farmhouse is known', L.normaliseOption('farm house', L.CSECTORS), 'Farmhouse');
   eq('exact match', L.normaliseOption('RealEstate', L.CSECTORS), 'RealEstate');
   eq('case ignored', L.normaliseOption('realestate', L.CSECTORS), 'RealEstate');
   eq('spaces ignored', L.normaliseOption('real estate', L.CSECTORS), 'RealEstate');
@@ -221,6 +225,17 @@ console.log('cSector');
   /* Every listed sector must survive a round trip through the matcher. */
   eq('all sectors self-match',
     L.CSECTORS.every((s) => L.normaliseOption(s, L.CSECTORS) === s), true);
+
+  /* An unlisted sector must stay a flag, never a rejection. The supplied list
+     was incomplete and this blocked a whole upload; the CRM decides what it
+     accepts, not this list. Guarded here so it cannot regress quietly. */
+  eq('unlisted sector is not fatal, just unmatched',
+    L.normaliseOption('Farmhouses and Villas', L.CSECTORS), null);
+  eq('the Worker does not gate on the list',
+    /422/.test(require('fs')
+      .readFileSync(__dirname + '/functions/api/aajneeti-lead.js', 'utf8')
+      .split('const sector = CSECTORS.find')[1].slice(0, 200)),
+    false);
 
   eq('cSector is the field with the vocabulary',
     L.profile('aajneeti').fields.filter((f) => f.options).map((f) => f.key).join(','),
