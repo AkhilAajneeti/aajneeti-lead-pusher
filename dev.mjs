@@ -173,9 +173,27 @@ async function serveStatic(req, res, pathname) {
     return;
   }
 
+  /* Cloudflare Pages serves /aajneeti from aajneeti.html, and Chrome will
+     autocomplete to the extensionless form, so match that here or the dev
+     server 404s on a URL that works in production. Tried in order: the exact
+     file, then name.html, then name/index.html. */
+  const candidates = [file];
+  if (!path.extname(file)) {
+    candidates.push(file + '.html', path.join(file, 'index.html'));
+  }
+
   let body;
+  let found = null;
+  for (const c of candidates) {
+    try {
+      const st = await fs.stat(c);
+      if (st.isFile()) { found = c; break; }
+    } catch { /* try the next shape */ }
+  }
+
   try {
-    body = await fs.readFile(file);
+    if (!found) throw new Error('not found');
+    body = await fs.readFile(found);
   } catch {
     send(res, 404, { 'Content-Type': 'text/html; charset=utf-8' },
       '<h1>404</h1><p>No such file: ' + rel.replace(/[<&]/g, '') + '</p>'
@@ -184,7 +202,7 @@ async function serveStatic(req, res, pathname) {
   }
 
   send(res, 200, {
-    'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+    'Content-Type': MIME[path.extname(found).toLowerCase()] || 'application/octet-stream',
     /* Always fresh: a cached app.js during a debugging session wastes more
        time than it saves. */
     'Cache-Control': 'no-store',
