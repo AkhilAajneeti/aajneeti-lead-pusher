@@ -46,6 +46,31 @@ const CSECTORS = [
   'Farmhouse', 'FreeholdProperty',
 ];
 
+/* Must stay identical to crmRejection in lib.js - test.js compares the two.
+   A Worker cannot import it. */
+function crmRejection(text) {
+  if (!text) return null;
+  let body;
+  try { body = JSON.parse(text); } catch (e) { return null; }
+  if (!body || typeof body !== 'object') return null;
+
+  const mt = body.messageTranslation;
+  if (mt && typeof mt === 'object') {
+    const field = mt.data && mt.data.field;
+    const label = mt.label || 'refused';
+    if (label === 'validationFailure') {
+      return field
+        ? 'the CRM refused ' + field + ' as invalid'
+        : 'the CRM refused a field as invalid';
+    }
+    return 'the CRM refused the lead (' + label + ')';
+  }
+  if (typeof body.error === 'string' && body.error) {
+    return 'the CRM said: ' + body.error;
+  }
+  return null;
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -123,6 +148,15 @@ export async function onRequestPost({ request, env }) {
   const sector = CSECTORS.find((s) => flat(s) === flat(lead.cSector));
   if (sector) lead.cSector = sector;
 
+  /* Send only the fields that actually carry a value. An empty string is not
+     "no value" to this CRM - it is a value that fails the format check, which
+     is exactly how rows with no email came back refused on emailAddress.
+     Required fields and the phone are already checked non-empty above, so
+     nothing the CRM needs can be dropped here. */
+  for (const k of Object.keys(lead)) {
+    if (lead[k] === '') delete lead[k];
+  }
+
   const upstream = env.AAJNEETI_UPSTREAM_URL || UPSTREAM_DEFAULT;
   let res, text;
   try {
@@ -134,6 +168,18 @@ export async function onRequestPost({ request, env }) {
     text = await res.text();
   } catch (e) {
     return json({ ok: false, error: 'CRM unreachable: ' + e.message }, 502);
+  }
+
+  /* A 2xx is not proof the lead was taken: the CRM answers 200 with a body
+     describing a refusal. Report that as a failure so the page does not log
+     it green and remember it as posted. */
+  const refused = crmRejection(text);
+  if (refused) {
+    return json({
+      ok: false, skipped: true,
+      error: refused,
+      response: text.slice(0, 300).trim(),
+    }, 422);
   }
 
   return json(

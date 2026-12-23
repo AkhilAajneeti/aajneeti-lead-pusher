@@ -251,6 +251,42 @@
   }
 
   /* =========================================================
+     Did the CRM refuse this lead while answering 200?
+
+     Both CRMs can reply with an HTTP success and a body that describes a
+     refusal - "validationFailure" on a field. Judging by the status code
+     alone reported those rows as posted when they were not, and worse, wrote
+     them into the already-sent history, so a retry would have skipped them.
+
+     Returns a readable reason, or null when the body does not look like a
+     refusal. A body that is not JSON, or is JSON but has no complaint in it,
+     counts as success: the CRM is the authority, and this must not start
+     rejecting leads it does not understand.
+     ========================================================= */
+  function crmRejection(text) {
+    if (!text) return null;
+    let body;
+    try { body = JSON.parse(text); } catch (e) { return null; }
+    if (!body || typeof body !== 'object') return null;
+
+    const mt = body.messageTranslation;
+    if (mt && typeof mt === 'object') {
+      const field = mt.data && mt.data.field;
+      const label = mt.label || 'refused';
+      if (label === 'validationFailure') {
+        return field
+          ? 'the CRM refused ' + field + ' as invalid'
+          : 'the CRM refused a field as invalid';
+      }
+      return 'the CRM refused the lead (' + label + ')';
+    }
+    if (typeof body.error === 'string' && body.error) {
+      return 'the CRM said: ' + body.error;
+    }
+    return null;
+  }
+
+  /* =========================================================
      A memory of every lead already posted, per CRM.
 
      The CRM does not de-duplicate, has no read endpoint and no delete, so a
@@ -397,6 +433,7 @@
     missingRequired: missingRequired,
     phoneSetFromCSV: phoneSetFromCSV,
     createHistory: createHistory,
+    crmRejection: crmRejection,
     FOREIGN_CC: FOREIGN_CC,
     EMAIL_ISH: EMAIL_ISH,
     parseCSV: parseCSV,

@@ -470,5 +470,73 @@ console.log('\nposted history');
     L.createHistory(fakeStore(), 'x').addFromCSV('phoneNumber\n+919582449101\n', 'bare10') === 1, true);
 }
 
+/* =========================================================
+   a 200 that is really a refusal
+   ========================================================= */
+console.log('\nCRM refusal in a 200 body');
+{
+  /* The exact body that came back from a real run, logged green as "ok"
+     while the CRM had refused the row. */
+  const real = '{"messageTranslation":{"label":"validationFailure","scope":null,'
+    + '"data":{"field":"emailAddress","type":"emailAddress"}}}';
+  eq('names the refused field',
+    L.crmRejection(real), 'the CRM refused emailAddress as invalid');
+
+  eq('validationFailure with no field named',
+    L.crmRejection('{"messageTranslation":{"label":"validationFailure"}}'),
+    'the CRM refused a field as invalid');
+  eq('some other labelled complaint',
+    L.crmRejection('{"messageTranslation":{"label":"forbidden"}}'),
+    'the CRM refused the lead (forbidden)');
+  eq('a plain error string',
+    L.crmRejection('{"error":"Bad Request"}'), 'the CRM said: Bad Request');
+
+  /* Everything that is not a complaint has to pass, or this starts rejecting
+     leads the CRM actually took. */
+  eq('the MultiClient success reply', L.crmRejection('true'), null);
+  eq('a created record', L.crmRejection('{"id":"abc123","name":"T"}'), null);
+  eq('an empty body', L.crmRejection(''), null);
+  eq('a null body', L.crmRejection(null), null);
+  eq('plain text', L.crmRejection('OK'), null);
+  eq('html', L.crmRejection('<html>fine</html>'), null);
+  eq('a bare number', L.crmRejection('17'), null);
+  eq('a JSON null', L.crmRejection('null'), null);
+  eq('an array', L.crmRejection('[]'), null);
+  eq('an empty error string is not a refusal', L.crmRejection('{"error":""}'), null);
+  eq('a non-object messageTranslation', L.crmRejection('{"messageTranslation":"x"}'), null);
+}
+
+console.log('\nWorker copies of crmRejection');
+{
+  /* Hand-copied into both Workers, which cannot import lib.js. Compare the
+     source so the three cannot drift - the sector list already caught one
+     such drift. */
+  const strip = (src) => {
+    const i = src.indexOf('function crmRejection(text) {');
+    if (i < 0) return null;
+    /* Walk the braces to the end of the function. */
+    let depth = 0, j = src.indexOf('{', i);
+    for (let k = j; k < src.length; k++) {
+      if (src[k] === '{') depth++;
+      else if (src[k] === '}' && --depth === 0) return src.slice(i, k + 1).replace(/\s+/g, ' ');
+    }
+    return null;
+  };
+
+  const mine = strip(fs.readFileSync('./lib.js', 'utf8'));
+  eq('lib.js has it', typeof mine, 'string');
+  ['./functions/api/lead.js', './functions/api/aajneeti-lead.js'].forEach((f) => {
+    eq(f + ' copy matches lib.js', strip(fs.readFileSync(f, 'utf8')), mine);
+  });
+
+  /* And that both Workers actually call it, rather than keeping a dead copy. */
+  ['./functions/api/lead.js', './functions/api/aajneeti-lead.js'].forEach((f) => {
+    const src = fs.readFileSync(f, 'utf8');
+    eq(f + ' calls it', /const refused = crmRejection\(text\)/.test(src), true);
+    eq(f + ' drops empty fields',
+      /if \(lead\[k\] === ''\) delete lead\[k\]/.test(src), true);
+  });
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
