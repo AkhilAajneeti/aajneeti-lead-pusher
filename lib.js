@@ -251,6 +251,42 @@
   }
 
   /* =========================================================
+     Repair an email address, or drop it.
+
+     A Meta lead export arrived with every address written twice with no
+     separator - sarbjeet@gmail.comsarbjeet@gmail.com. The CRM refused each
+     of those leads outright on emailAddress, so a doubled address cost the
+     whole lead, not just the email.
+
+     Halving it is not a guess: it only happens when the first half is
+     character-for-character the second half AND that half is a valid
+     address. Anything else is left alone.
+
+     An address that is still unusable is dropped rather than sent, and the
+     row says so. Email is optional here, so refusing to send a value the CRM
+     will reject keeps the lead; sending it loses the lead over a field
+     nobody required.
+     ========================================================= */
+  const EMAIL_OK = /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i;
+
+  function fixEmail(raw) {
+    const v = String(raw == null ? '' : raw).trim();
+    if (!v) return { value: '', why: '' };
+
+    if (v.length % 2 === 0) {
+      const half = v.slice(0, v.length / 2);
+      if (half === v.slice(v.length / 2) && EMAIL_OK.test(half)) {
+        return { value: half, why: 'email was written twice, repaired' };
+      }
+    }
+    if (EMAIL_OK.test(v)) return { value: v, why: '' };
+    return {
+      value: '',
+      why: 'email "' + v + '" is not a usable address, sending the lead without it',
+    };
+  }
+
+  /* =========================================================
      Did the CRM refuse this lead while answering 200?
 
      Both CRMs can reply with an HTTP success and a body that describes a
@@ -434,6 +470,8 @@
     phoneSetFromCSV: phoneSetFromCSV,
     createHistory: createHistory,
     crmRejection: crmRejection,
+    fixEmail: fixEmail,
+    EMAIL_OK: EMAIL_OK,
     FOREIGN_CC: FOREIGN_CC,
     EMAIL_ISH: EMAIL_ISH,
     parseCSV: parseCSV,

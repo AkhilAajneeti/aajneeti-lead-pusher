@@ -538,5 +538,60 @@ console.log('\nWorker copies of crmRejection');
   });
 }
 
+/* =========================================================
+   email repair
+   ========================================================= */
+console.log('\nemail repair');
+[
+  /* The real damage: a Meta export wrote every address twice. */
+  ['a@b.comа@b.com'.replace('а','a'), 'a@b.com', 'doubled address halved'],
+  ['sarbjeetsingh0971@gmail.comsarbjeetsingh0971@gmail.com',
+   'sarbjeetsingh0971@gmail.com', 'the real row 1'],
+  ['vc2005@gmail.comvc2005@gmail.com', 'vc2005@gmail.com', 'the shortest real one'],
+  ['  a@b.com a@b.com  '.replace(' a@b','a@b'), '', 'a space inside is not a clean doubling'],
+
+  /* Left exactly as they are. */
+  ['a@b.com', 'a@b.com', 'a normal address is untouched'],
+  ['first.last+tag@sub.domain.co.uk', 'first.last+tag@sub.domain.co.uk', 'a complex address'],
+  ['', '', 'empty stays empty'],
+
+  /* Not a provable doubling, so not halved - and unusable, so dropped. */
+  ['a@b.comc@d.com', '', 'two DIFFERENT addresses are not halved'],
+  ['abcabc', '', 'a doubled non-address is not an address'],
+  ['notanemail', '', 'junk is dropped'],
+  ['a@b', '', 'no TLD'],
+  ['a@b.c', '', 'one-letter TLD'],
+].forEach(([raw, want, label]) => eq(label, L.fixEmail(raw).value, want));
+
+eq('a repair is flagged', /written twice/.test(L.fixEmail('a@b.coma@b.com').why), true);
+eq('a drop is flagged', /not a usable address/.test(L.fixEmail('junk').why), true);
+eq('a clean address says nothing', L.fixEmail('a@b.com').why, '');
+eq('empty says nothing', L.fixEmail('').why, '');
+eq('null is safe', L.fixEmail(null).value, '');
+eq('a number is safe', L.fixEmail(12).value, '');
+
+/* The whole point: the lead survives a bad email. */
+{
+  const lead = { firstName: 'T', phoneNumber: '+919582449101', emailAddress: L.fixEmail('junk').value,
+                 cProject: 'P', cProjectNomen: 'PN', cClientNomen: 'CN' };
+  eq('a dropped email does not make the row incomplete',
+    L.missingRequired(lead, L.profile('multiclient').fields).length, 0);
+}
+
+/* Every row of the real file must come out clean. */
+{
+  const f = 'C:/Users/aclde/Downloads/Vikrant Sanjay Choud.csv';
+  if (fs.existsSync(f)) {
+    const rows = L.parseCSV(fs.readFileSync(f, 'utf8')).filter((r) => r.some((c) => c.trim() !== ''));
+    const body = rows.slice(1);
+    const fixed = body.map((r) => L.fixEmail(r[3]));
+    eq('every email in the file is repaired', fixed.filter((m) => m.value).length, body.length);
+    eq('none is dropped', fixed.filter((m) => !m.value).length, 0);
+    eq('each is a single valid address',
+      fixed.every((m) => L.EMAIL_OK.test(m.value) && (m.value.match(/@/g) || []).length === 1), true);
+    eq('every phone is good', body.filter((r) => L.fixPhone(r[2]).ok).length, body.length);
+  }
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -11,7 +11,7 @@ const API = PROFILE.api;
 
 /* Pure logic (CSV parsing, phone repair, field list) lives in lib.js so it can
    be unit-tested under Node. See test.js. */
-const { EMAIL_ISH, parseCSV, findHeaderRow, fixPhone,
+const { EMAIL_ISH, parseCSV, findHeaderRow, fixPhone, fixEmail,
         missingRequired, normaliseOption } = LeadLib;
 const FIELDS = PROFILE.fields;
 
@@ -187,17 +187,19 @@ function prepare() {
     }
 
     const fix = fixPhone(phoneRaw, PROFILE.phone);
+    const mail = fixEmail(email);
 
     /* Built from the profile, so adding a CRM needs no change here. */
     const lead = {};
     FIELDS.forEach((f) => {
       if (f.key === 'phoneNumber') { lead[f.key] = fix.value; return; }
-      if (f.key === 'emailAddress') { lead[f.key] = email; return; }
+      if (f.key === 'emailAddress') { lead[f.key] = mail.value; return; }
       lead[f.key] = valueOf(row, f.key) || f.fixed || '';
     });
 
     const notes = [];
     if (swapped) notes.push('phone and email were swapped');
+    if (mail.why) notes.push(mail.why);
     if (fix.why) notes.push(fix.why);
 
     /* Fields with a known vocabulary, currently just cSector. A loose spelling

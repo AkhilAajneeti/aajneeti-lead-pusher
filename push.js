@@ -180,11 +180,14 @@ data.forEach((r, idx) => {
   const fx = L.fixPhone(phone, P.phone);
   if (fx.why) notes.push(fx.why);
 
+  const mail = L.fixEmail(email);
+  if (mail.why) notes.push(mail.why);
+
   /* Built from the profile, so adding a CRM needs no change here. */
   const lead = {};
   PFIELDS.forEach((f) => {
     if (f.key === 'phoneNumber') { lead[f.key] = fx.value; return; }
-    if (f.key === 'emailAddress') { lead[f.key] = email; return; }
+    if (f.key === 'emailAddress') { lead[f.key] = mail.value; return; }
     lead[f.key] = cell(r, f.key) || f.fixed || '';
   });
 
