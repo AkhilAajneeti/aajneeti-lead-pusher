@@ -57,6 +57,10 @@
     { key: 'cSector',      label: 'cSector',      req: true,  alias: ['csector', 'sector', 'vertical', 'category'], options: CSECTORS },
     { key: 'cSubSector',   label: 'cSubSector',   req: false, alias: ['csubsector', 'subsector', 'sub sector', 'segment'] },
     { key: 'source',       label: 'source',       req: false, alias: ['source', 'leadsource', 'lead source', 'utm_source'], fixed: 'website' },
+    /* Who the lead is assigned to. Optional, and untested against the live
+       CRM: left blank the field is dropped from the payload entirely, so a
+       sheet without the column behaves exactly as before. */
+    { key: 'assignedUserName', label: 'assignedUserName', req: false, alias: ['assignedusername', 'assignuser', 'assign user', 'assigned user', 'assigned to', 'assignedto', 'owner', 'user'] },
   ];
 
   const EMAIL_ISH = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;

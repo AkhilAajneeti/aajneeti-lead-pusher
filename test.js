@@ -176,7 +176,7 @@ console.log('CRM profiles');
   /* The two CRMs take different field names. Getting these crossed would post
      a lead the receiving CRM cannot read. */
   eq('aajneeti fields', L.profile('aajneeti').fields.map((f) => f.key).join(','),
-    'firstName,phoneNumber,emailAddress,addressCity,cProjectName,cQuestion,cSector,cSubSector,source');
+    'firstName,phoneNumber,emailAddress,addressCity,cProjectName,cQuestion,cSector,cSubSector,source,assignedUserName');
   eq('multiclient fields', L.profile('multiclient').fields.map((f) => f.key).join(','),
     'firstName,phoneNumber,emailAddress,addressCity,cProject,cProjectNomen,cClientNomen,cSubSource');
   eq('source defaults to website',
@@ -591,6 +591,56 @@ eq('a number is safe', L.fixEmail(12).value, '');
       fixed.every((m) => L.EMAIL_OK.test(m.value) && (m.value.match(/@/g) || []).length === 1), true);
     eq('every phone is good', body.filter((r) => L.fixPhone(r[2]).ok).length, body.length);
   }
+}
+
+/* =========================================================
+   the Workers' field allow-lists
+   ========================================================= */
+console.log('\nWorker field allow-lists');
+{
+  /* Each Worker rebuilds the payload from its own copy of the field names,
+     so a field added to lib.js but not to the Worker is silently dropped on
+     the way to the CRM - the lead posts "fine" and the value never arrives.
+     Nothing in a run would show it, so compare the lists here. */
+  const workerFields = (file) => {
+    const src = fs.readFileSync(file, 'utf8');
+    const m = src.match(/const FIELDS = \[([\s\S]*?)\];/);
+    if (!m) return null;
+    return (m[1].match(/'([^']+)'/g) || []).map((q) => q.slice(1, -1));
+  };
+
+  [['./functions/api/lead.js', 'multiclient'],
+   ['./functions/api/aajneeti-lead.js', 'aajneeti']].forEach(([file, key]) => {
+    const worker = workerFields(file);
+    const profile = L.profile(key).fields.map((f) => f.key);
+    eq(key + ' worker list parsed', Array.isArray(worker), true);
+    eq(key + ' worker forwards every field the page sends',
+      profile.filter((f) => !worker.includes(f)).join(',') || 'none', 'none');
+    eq(key + ' worker forwards nothing extra',
+      worker.filter((f) => !profile.includes(f)).join(',') || 'none', 'none');
+  });
+}
+
+console.log('\nassignedUserName');
+{
+  const fields = L.profile('aajneeti').fields;
+  const f = fields.find((x) => x.key === 'assignedUserName');
+  eq('exists on the Aajneeti profile', Boolean(f), true);
+  eq('is optional', f.req, undefined === f.req ? undefined : false);
+  eq('is NOT on the MultiClient profile',
+    L.profile('multiclient').fields.some((x) => x.key === 'assignedUserName'), false);
+
+  /* Leaving it blank must not make the row incomplete. */
+  const lead = { firstName: 'T', phoneNumber: '+919582449101', cSector: 'RealEstate',
+                 assignedUserName: '' };
+  eq('a blank assignee does not reject the row', L.missingRequired(lead, fields).length, 0);
+
+  /* The sheet column can be spelled several ways. */
+  ['assignuser', 'assign user', 'assigned user', 'Assigned To', 'assignedUserName'].forEach((h) => {
+    const hit = fields.find((x) => x.key === 'assignedUserName')
+      .alias.includes(h.toLowerCase().trim()) || h === 'assignedUserName';
+    eq('header "' + h + '" is recognised', hit, true);
+  });
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
