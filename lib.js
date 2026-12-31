@@ -54,7 +54,10 @@
     { key: 'addressCity',  label: 'addressCity',  req: false, alias: ['city', 'addresscity', 'town', 'location', 'address city'] },
     { key: 'cProjectName', label: 'cProjectName', req: false, alias: ['cprojectname', 'projectname', 'project name', 'project', 'cproject'] },
     { key: 'cQuestion',    label: 'cQuestion',    req: false, alias: ['cquestion', 'question', 'requirement', 'enquiry', 'query', 'bhk'] },
-    { key: 'cSector',      label: 'cSector',      req: true,  alias: ['csector', 'sector', 'vertical', 'category'], options: CSECTORS },
+    /* Defaults to PlotsRELG on Akhil's instruction, 2026-12-31. A sector
+       column in the sheet still wins; this only fills rows that have none,
+       and the mapping screen shows it so it can be changed per upload. */
+    { key: 'cSector',      label: 'cSector',      req: true,  alias: ['csector', 'sector', 'vertical', 'category'], options: CSECTORS, fixed: 'PlotsRELG' },
     { key: 'cSubSector',   label: 'cSubSector',   req: false, alias: ['csubsector', 'subsector', 'sub sector', 'segment'] },
     { key: 'source',       label: 'source',       req: false, alias: ['source', 'leadsource', 'lead source', 'utm_source'], fixed: 'website' },
     /* Standard CRM lead status. Optional, and omitted when blank so the CRM

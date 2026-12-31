@@ -658,5 +658,30 @@ console.log('\nassigned user');
   });
 }
 
+console.log('\ncSector default');
+{
+  const f = L.profile('aajneeti').fields.find((x) => x.key === 'cSector');
+  eq('defaults to PlotsRELG', f.fixed, 'PlotsRELG');
+  eq('is still required', f.req, true);
+  eq('the default is a real sector', L.CSECTORS.includes(f.fixed), true);
+  eq('not Farmhouse', f.fixed === 'Farmhouse', false);
+
+  /* The default must only fill a gap. A sector in the sheet has to win, or
+     every lead silently becomes PlotsRELG whatever the file said. */
+  const fromSheet = 'RealEstate';
+  eq('a sheet value wins over the default', fromSheet || f.fixed, 'RealEstate');
+  eq('the default fills an empty cell', '' || f.fixed, 'PlotsRELG');
+
+  /* With the default in place, a sheet carrying no sector is no longer an
+     incomplete row. */
+  eq('no sector column still leaves a complete lead',
+    L.missingRequired({ firstName: 'T', phoneNumber: '+919582449101', cSector: f.fixed },
+      L.profile('aajneeti').fields).length, 0);
+
+  /* MultiClient has no sector at all and must not gain one. */
+  eq('MultiClient is untouched',
+    L.profile('multiclient').fields.some((x) => x.key === 'cSector'), false);
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

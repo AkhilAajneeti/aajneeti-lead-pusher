@@ -244,6 +244,10 @@ the column must hold the id, not the person's name.
 
 `status` and a non-default `source` (`facebook`) are both accepted.
 
+`cSector` **defaults to `PlotsRELG`** (Akhil, 2026-12-31). A sector column in the sheet
+still wins; the default only fills rows that have none, and the mapping screen shows it
+so it can be changed per upload. `Farmhouse` was a one-off test value, not the default.
+
 `cSector`: `lib.js` knows 40 names and matching ignores case, spaces and underscores, so
 the canonical spelling is what gets sent. **The list does not gate anything.** An
 unlisted value is sent as typed and flagged in the row's note.
