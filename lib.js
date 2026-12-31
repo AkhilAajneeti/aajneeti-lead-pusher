@@ -60,14 +60,18 @@
     /* Standard CRM lead status. Optional, and omitted when blank so the CRM
        applies its own default. */
     { key: 'status',       label: 'status',       req: false, alias: ['status', 'leadstatus', 'lead status', 'stage'] },
-    /* The assignee's internal CRM id. Many CRMs of this shape treat the
-       name as read-only and assign only by id, so both are offered: map
-       whichever the sheet carries. Both optional, both dropped when blank. */
-    { key: 'assignedUserId', label: 'assignedUserId', req: false, alias: ['assigneduserid', 'assignuserid', 'assign user id', 'assigned user id', 'userid', 'user id', 'owner id'] },
-    /* Who the lead is assigned to. Optional, and untested against the live
-       CRM: left blank the field is dropped from the payload entirely, so a
-       sheet without the column behaves exactly as before. */
-    { key: 'assignedUserName', label: 'assignedUserName', req: false, alias: ['assignedusername', 'assignuser', 'assign user', 'assigned user', 'assigned to', 'assignedto', 'owner', 'user'] },
+    /* Who the lead is assigned to, by internal CRM id.
+
+       Only the id works. assignedUserName was offered alongside it and tried
+       against the live CRM on 2026-12-31: the lead posted fine and arrived
+       unassigned, so the name is read-only here. It was removed rather than
+       left in, because a field that posts green and does nothing is the
+       worst kind to leave on a mapping screen.
+
+       Sheet columns spelled assignuser / assigned user / owner map here, so
+       put the id in that column, not the person's name. Optional, and
+       dropped when blank. */
+    { key: 'assignedUserId', label: 'assignedUserId', req: false, alias: ['assigneduserid', 'assignuserid', 'assign user id', 'assigned user id', 'userid', 'user id', 'owner id', 'assignuser', 'assign user', 'assigned user', 'assignedto', 'assigned to', 'owner', 'user', 'assignedusername'] },
   ];
 
   const EMAIL_ISH = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;

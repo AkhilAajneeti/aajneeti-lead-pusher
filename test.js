@@ -176,7 +176,7 @@ console.log('CRM profiles');
   /* The two CRMs take different field names. Getting these crossed would post
      a lead the receiving CRM cannot read. */
   eq('aajneeti fields', L.profile('aajneeti').fields.map((f) => f.key).join(','),
-    'firstName,phoneNumber,emailAddress,addressCity,cProjectName,cQuestion,cSector,cSubSector,source,status,assignedUserId,assignedUserName');
+    'firstName,phoneNumber,emailAddress,addressCity,cProjectName,cQuestion,cSector,cSubSector,source,status,assignedUserId');
   eq('multiclient fields', L.profile('multiclient').fields.map((f) => f.key).join(','),
     'firstName,phoneNumber,emailAddress,addressCity,cProject,cProjectNomen,cClientNomen,cSubSource');
   eq('source defaults to website',
@@ -621,25 +621,40 @@ console.log('\nWorker field allow-lists');
   });
 }
 
-console.log('\nassignedUserName');
+console.log('\nassigned user');
 {
   const fields = L.profile('aajneeti').fields;
-  const f = fields.find((x) => x.key === 'assignedUserName');
-  eq('exists on the Aajneeti profile', Boolean(f), true);
-  eq('is optional', f.req, undefined === f.req ? undefined : false);
-  eq('is NOT on the MultiClient profile',
-    L.profile('multiclient').fields.some((x) => x.key === 'assignedUserName'), false);
+  const f = fields.find((x) => x.key === 'assignedUserId');
+  eq('assignedUserId exists on the Aajneeti profile', Boolean(f), true);
+  eq('assignedUserId is optional', Boolean(f.req), false);
+
+  /* assignedUserName was tried live and the CRM ignored it - the lead posted
+     green and arrived unassigned. It must not come back: a field that does
+     nothing is worse on a mapping screen than no field at all. */
+  eq('assignedUserName is gone',
+    fields.some((x) => x.key === 'assignedUserName'), false);
+  eq('assignedUserName is gone from the Worker too',
+    /assignedUserName/.test(fs.readFileSync('./functions/api/aajneeti-lead.js', 'utf8')), false);
+
+  eq('neither assigned field is on MultiClient',
+    L.profile('multiclient').fields.some((x) => /^assignedUser/.test(x.key)), false);
 
   /* Leaving it blank must not make the row incomplete. */
   const lead = { firstName: 'T', phoneNumber: '+919582449101', cSector: 'RealEstate',
-                 assignedUserName: '' };
+                 assignedUserId: '' };
   eq('a blank assignee does not reject the row', L.missingRequired(lead, fields).length, 0);
 
-  /* The sheet column can be spelled several ways. */
-  ['assignuser', 'assign user', 'assigned user', 'Assigned To', 'assignedUserName'].forEach((h) => {
-    const hit = fields.find((x) => x.key === 'assignedUserName')
-      .alias.includes(h.toLowerCase().trim()) || h === 'assignedUserName';
-    eq('header "' + h + '" is recognised', hit, true);
+  /* The sheet column is spelled many ways, and the ones that read like a
+     NAME now map to the id field - that is where the id has to go. */
+  ['assignuser', 'assign user', 'assigned user', 'assigned to', 'owner', 'user',
+   'assigneduserid', 'user id', 'owner id'].forEach((h) => {
+    eq('header "' + h + '" maps to assignedUserId', f.alias.includes(h), true);
+  });
+
+  /* And no other field may claim those headers, or the mapping is ambiguous. */
+  fields.filter((x) => x.key !== 'assignedUserId').forEach((x) => {
+    eq(x.key + ' does not also claim "assign user"',
+      (x.alias || []).includes('assign user'), false);
   });
 }
 

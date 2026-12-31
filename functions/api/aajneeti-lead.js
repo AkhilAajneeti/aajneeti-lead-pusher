@@ -22,10 +22,9 @@ const UPSTREAM_DEFAULT = 'https://api.crm.aajneetiadvertising.com/';
 const FIELDS = [
   'firstName', 'phoneNumber', 'emailAddress', 'addressCity',
   'cProjectName', 'cQuestion', 'cSector', 'cSubSector', 'source', 'status',
-  /* Optional. Whether this CRM honours a user NAME here rather than an id is
-     unconfirmed - it is forwarded as given and left out when blank, so a lead
-     without it is unaffected either way. */
-  'assignedUserName', 'assignedUserId',
+  /* Optional, and by id only: this CRM ignores an assigned user NAME.
+     Confirmed against the live endpoint on 2026-12-31. */
+  'assignedUserId',
 ];
 
 /* +91 and 10 digits starting 6-9. Must agree with the phone format on the

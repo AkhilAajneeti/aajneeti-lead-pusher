@@ -224,10 +224,25 @@ Its payload, from the sample supplied:
 ```
 
 **`phoneNumber` keeps its `+91`**, despite the sample payload above showing a bare
-10-digit number. Built bare, then changed on Akhil's instruction on 2026-12-03. Neither
-shape has been tried against the live endpoint, so if a real post is ever refused on the
-number, this is the first thing to look at: `phone` on the profile in `lib.js`, and
-`PHONE_RE` in the proxy, which must agree or the page sends what the proxy refuses.
+10-digit number. Built bare, then changed on Akhil's instruction on 2026-12-03.
+
+**Confirmed live on 2026-12-31.** Until then nothing had ever been posted to this
+endpoint and it was not known to work at all. Two leads went through the proxy; Akhil
+found them in the CRM. So `+91` is right, `Farmhouse` is accepted, and the rupee sign in
+`cQuestion` survives. The endpoint answers `200` with the body `true` on success, the
+same as the MultiClient one.
+
+`cProjectName` is **not** needed for a lead to arrive - both test leads were sent without
+it. That had been the leading suspect while the leads seemed to be missing.
+
+**Assignment is by id only.** `assignedUserId` works. `assignedUserName` was offered
+beside it and tried on the same day: the lead posted green and arrived unassigned, so the
+name is read-only here. It has been removed rather than left in - a field that posts
+green and does nothing is the worst kind to leave on a mapping screen. Sheet columns
+spelled `assignuser`, `assigned user`, `owner` and the like map to `assignedUserId`, so
+the column must hold the id, not the person's name.
+
+`status` and a non-default `source` (`facebook`) are both accepted.
 
 `cSector`: `lib.js` knows 40 names and matching ignores case, spaces and underscores, so
 the canonical spelling is what gets sent. **The list does not gate anything.** An
