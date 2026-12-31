@@ -133,9 +133,17 @@ console.log('phone    : ' + (P.phone === 'bare10'
   ? '10 digits, no country code' : '+91 and 10 digits'));
 console.log('file     : ' + path.basename(file));
 console.log('header   : line ' + (h + 1) + '  (' + headers.join(', ') + ')');
-console.log('mapping  : ' + PFIELDS.map((f) =>
-  f.key + ' <- ' + (COL[f.key] === -1 ? (f.fixed ? '"' + f.fixed + '"' : 'EMPTY') : headers[COL[f.key]])
-).join('\n           '));
+/* --set overrides the sheet for every row, so it has to be what this line
+   shows. It used to print EMPTY for a field that --set was filling, which
+   reads as "this will not be sent" for a value that certainly will be. */
+console.log('mapping  : ' + PFIELDS.map((f) => {
+  let from;
+  if (SET[f.key] !== undefined) from = '"' + SET[f.key] + '"  (--set)';
+  else if (COL[f.key] !== -1) from = headers[COL[f.key]];
+  else if (f.fixed) from = '"' + f.fixed + '"  (default)';
+  else from = 'EMPTY';
+  return f.key + ' <- ' + from;
+}).join('\n           '));
 
 if (COL.firstName === -1 || COL.phoneNumber === -1) {
   console.error('\nCannot continue: no column matched firstName or phoneNumber.');
