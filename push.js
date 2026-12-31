@@ -286,7 +286,14 @@ if (!queue.length) { console.log('\nNothing to send.'); process.exit(0); }
   }
 
   /* ---------- post ---------- */
+  /* Append, so --resume can read back an interrupted run. A header goes on
+     only when the file is new: without one the log cannot be fed to the
+     page's "Add from a CRM export", which skips the first row as a header
+     and would silently leave that one lead unprotected. --resume is
+     unaffected, since it matches on the status column being exactly "ok". */
+  const logIsNew = !fs.existsSync(LOGFILE) || fs.statSync(LOGFILE).size === 0;
   const log = fs.createWriteStream(LOGFILE, { flags: 'a' });
+  if (logIsNew) log.write('line,status,phoneNumber,name,detail\r\n');
   const esc = (s) => { s = String(s == null ? '' : s); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 
   let done = 0, ok = 0, fail = 0, next = 0;
