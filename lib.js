@@ -60,6 +60,10 @@
     /* Standard CRM lead status. Optional, and omitted when blank so the CRM
        applies its own default. */
     { key: 'status',       label: 'status',       req: false, alias: ['status', 'leadstatus', 'lead status', 'stage'] },
+    /* The assignee's internal CRM id. Many CRMs of this shape treat the
+       name as read-only and assign only by id, so both are offered: map
+       whichever the sheet carries. Both optional, both dropped when blank. */
+    { key: 'assignedUserId', label: 'assignedUserId', req: false, alias: ['assigneduserid', 'assignuserid', 'assign user id', 'assigned user id', 'userid', 'user id', 'owner id'] },
     /* Who the lead is assigned to. Optional, and untested against the live
        CRM: left blank the field is dropped from the payload entirely, so a
        sheet without the column behaves exactly as before. */
