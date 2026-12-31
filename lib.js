@@ -57,6 +57,9 @@
     { key: 'cSector',      label: 'cSector',      req: true,  alias: ['csector', 'sector', 'vertical', 'category'], options: CSECTORS },
     { key: 'cSubSector',   label: 'cSubSector',   req: false, alias: ['csubsector', 'subsector', 'sub sector', 'segment'] },
     { key: 'source',       label: 'source',       req: false, alias: ['source', 'leadsource', 'lead source', 'utm_source'], fixed: 'website' },
+    /* Standard CRM lead status. Optional, and omitted when blank so the CRM
+       applies its own default. */
+    { key: 'status',       label: 'status',       req: false, alias: ['status', 'leadstatus', 'lead status', 'stage'] },
     /* Who the lead is assigned to. Optional, and untested against the live
        CRM: left blank the field is dropped from the payload entirely, so a
        sheet without the column behaves exactly as before. */

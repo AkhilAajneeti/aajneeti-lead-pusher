@@ -176,7 +176,7 @@ console.log('CRM profiles');
   /* The two CRMs take different field names. Getting these crossed would post
      a lead the receiving CRM cannot read. */
   eq('aajneeti fields', L.profile('aajneeti').fields.map((f) => f.key).join(','),
-    'firstName,phoneNumber,emailAddress,addressCity,cProjectName,cQuestion,cSector,cSubSector,source,assignedUserName');
+    'firstName,phoneNumber,emailAddress,addressCity,cProjectName,cQuestion,cSector,cSubSector,source,status,assignedUserName');
   eq('multiclient fields', L.profile('multiclient').fields.map((f) => f.key).join(','),
     'firstName,phoneNumber,emailAddress,addressCity,cProject,cProjectNomen,cClientNomen,cSubSource');
   eq('source defaults to website',
